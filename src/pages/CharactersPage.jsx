@@ -18,7 +18,7 @@ export default function CharactersPage() {
   const list = useMemo(() => {
     const q = query.trim()
     return world.characters.filter((c) => {
-      if (q && !`${c.name} ${c.affiliation} ${c.role}`.includes(q)) return false
+      if (q && !`${c.name} ${c.affiliation}`.includes(q)) return false
       if (session !== ALL && c.session !== session) return false
       if (creator !== ALL && c.creator !== creator) return false
       if (faction !== ALL && factionOf(c) !== faction) return false

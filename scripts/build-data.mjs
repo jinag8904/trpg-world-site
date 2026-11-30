@@ -111,7 +111,6 @@ const characters = parseTable(fileText('characters/_index.md'))
       creator: stripLinks(row['창작자']),
       session: stripLinks(row['출처 세션']),
       affiliation: stripLinks(row['공개 소속']),
-      role: stripLinks(row['역할']),
       file: `characters/${slug}.md`,
     }
   })
