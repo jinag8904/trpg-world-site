@@ -1,6 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import world from '../lib/world.js'
+import { supabase } from '../lib/supabase.js'
+import { useAuth } from '../lib/auth.jsx'
 
 const NAV = [
   { to: '/', label: '홈', end: true },
@@ -16,6 +18,7 @@ const NAV = [
 export default function Layout({ children }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
+  const { member, session } = useAuth()
 
   // 페이지가 바뀌면 메뉴를 닫고, ?s=제목이 있으면 그 칸으로 내려간다.
   useEffect(() => {
@@ -55,6 +58,11 @@ export default function Layout({ children }) {
                 {item.label}
               </NavLink>
             ))}
+            {supabase && (
+              <NavLink to="/account" className="nav-link account-link">
+                {member ? member.display_name : session ? '창조자 등록' : '로그인'}
+              </NavLink>
+            )}
           </nav>
         </div>
       </header>

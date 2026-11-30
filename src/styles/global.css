@@ -436,3 +436,82 @@ img { max-width: 100%; }
   .graph-layout { grid-template-columns: 1fr; }
   .graph-side { position: static; }
 }
+
+/* 제출·토론·관리 */
+.form-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.field textarea {
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.form-panel { display: flex; flex-direction: column; gap: 12px; }
+.form-panel.narrow { max-width: 420px; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.form-error { color: #d14b4b; margin: 0; font-size: 14px; }
+.form-ok { color: var(--jade); margin: 0; font-size: 14px; }
+.button:disabled { opacity: 0.6; cursor: wait; }
+button.button { font: inherit; cursor: pointer; }
+.link-button {
+  font: inherit;
+  font-size: 13px;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.answer-box { margin: 4px 0 6px; display: flex; flex-direction: column; gap: 6px; }
+.mini-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.answer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.answer-list li, .comment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  font-size: 14px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.answer-who { font-weight: 700; color: var(--accent); }
+.answer-body { white-space: pre-wrap; min-width: 0; overflow-wrap: anywhere; }
+.state { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.state-accepted { background: color-mix(in srgb, var(--jade) 20%, transparent); color: var(--jade); }
+.state-held { background: var(--accent-soft); color: var(--accent); }
+.state-rejected { color: var(--muted); text-decoration: line-through; }
+.proposal { display: flex; flex-direction: column; gap: 6px; }
+.proposal-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.proposal-title { font-size: 18px; margin: 0; }
+.proposal-meta { margin: 0; font-size: 13px; color: var(--muted); }
+.proposal-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-note { margin: 0; font-size: 14px; border-left: 3px solid var(--accent); padding-left: 10px; border-radius: 0; }
+.thread { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.thread-title { margin: 0; font-size: 13px; color: var(--muted); font-weight: 500; }
+.admin-bar { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+.inbox-item { display: flex; flex-direction: column; gap: 8px; }
+.status-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.state-button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+.state-button.active { border-color: var(--accent); color: var(--fg); font-weight: 700; }
+.export-box { width: 100%; margin-top: 10px; font-family: var(--font-mono); font-size: 12px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+
+/* 관리: 창조자 명단 */
+.member-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.member-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.member-row:last-child { border-bottom: none; }
+.inline-field { flex-direction: row; align-items: center; gap: 8px; }

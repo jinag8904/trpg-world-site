@@ -10,6 +10,7 @@ import RelationMapPage from './pages/RelationMapPage.jsx'
 import QuestionsPage from './pages/QuestionsPage.jsx'
 import ProposalsPage from './pages/ProposalsPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
+import AccountPage from './pages/AccountPage.jsx'
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="/questions" element={<QuestionsPage />} />
         <Route path="/proposals" element={<ProposalsPage />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Layout>

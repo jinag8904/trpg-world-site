@@ -7,8 +7,27 @@
 
 ## 실행
 - `npm run dev` : 설정 원본을 읽어 데이터를 만들고, 개발 서버를 켠다 (http://localhost:5173)
-- `npm run data` : 데이터만 다시 만든다
+- `npm run data` : 데이터와 `supabase/characters.sql`만 다시 만든다
 - `npm run build` : 데이터를 만들고 `dist/`에 배포용 파일을 만든다
+- `npm run inbox` : 창조자가 승인한 답과 제안을 글로 뽑는다 (`npm run inbox -- all`은 전부). 이걸 Claude에게 넘겨 검증·반영한다.
 
-## 아직 없는 것
-- 질문함 답 제출, 제안함, 토론, 관리 화면: 저장소(Supabase 등)를 연결한 뒤 만든다.
+## 창고(Supabase) 연결
+1. Supabase에서 프로젝트를 만든다.
+2. Authentication → Providers → Email에서 **Confirm email**을 끈다. (친구들이 가입하자마자 로그인할 수 있게)
+3. SQL Editor에 `supabase/schema.sql` 내용을 붙여 넣고 Run 한다. 여러 번 실행해도 괜찮다.
+4. 같은 파일 맨 아래 주석을 보고 차례대로 한다.
+   - 초대 코드 정하기
+   - `supabase/characters.sql` 실행하기 (`npm run data`가 만든다. 캐릭터가 바뀔 때마다 다시 실행)
+   - 사이트에서 가입하고 창작자 이름 '진'으로 등록한 뒤, 관리자 등록 줄 실행하기
+5. `.env.example`을 복사해 `.env.local`을 만들고, 프로젝트 주소(https://<프로젝트 ID>.supabase.co)와 Publishable key를 채운다.
+6. `npm run dev`를 다시 켠다.
+
+- `.env.local`은 Git에 올라가지 않는다.
+- Secret key(sb_secret_)는 어디에도 넣지 않는다.
+
+## 참여와 승인 흐름
+- 친구들은 계정 페이지에서 이메일·비밀번호로 가입하고, 처음 한 번만 초대 코드를 넣고 창작자 이름을 골라 창조자로 등록한다.
+- 사이트에 보이는 닉네임은 본인이 바꾸고, 창작자 이름은 진만 관리 화면에서 바꾼다.
+- 상태: 새로 들어옴 → 창조자 승인 → 반영함. 보류함·반영 안 함도 있다.
+  - 인물에 대한 답·제안은 그 인물의 창작자가, 세계 전체에 대한 것은 진이 승인한다.
+  - 반영함은 진만 표시한다. Claude와 검증하고 세계관 파일에 적은 뒤 표시한다.

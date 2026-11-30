@@ -277,6 +277,33 @@ const world = {
   blanks,
 }
 
+// 창작자 이름 정리: '오이?', '[미정] (NPC)' 같은 꼬리를 떼고, 모르는 건 빈칸으로 둔다.
+const cleanCreator = (s) => {
+  const v = (s || '').replace(/\?/g, '').replace(/\(.*?\)/g, '').trim()
+  return v && v !== '[미정]' ? v : ''
+}
+world.creators = [...new Set(characters.map((c) => cleanCreator(c.creator)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'))
+for (const c of characters) c.creatorName = cleanCreator(c.creator)
+
+// 창고의 캐릭터 목록을 맞추는 SQL을 만든다. 진이 SQL Editor에서 실행한다.
+const sqlText = (s) => `'${String(s).replace(/'/g, "''")}'`
+const charRows = characters.filter((c) => c.creatorName)
+const charactersSql = [
+  '-- 세계관 파일에서 자동으로 만든 캐릭터 목록. 직접 고치지 말고 npm run data로 다시 만든다.',
+  `-- 만든 때: ${world.generatedAt}`,
+  '-- Supabase SQL Editor에 통째로 붙여 넣고 Run 한다.',
+  'begin;',
+  'insert into public.characters (slug, name, creator_name) values',
+  charRows.map((c) => `  (${sqlText(c.slug)}, ${sqlText(c.name)}, ${sqlText(c.creatorName)})`).join(',\n'),
+  'on conflict (slug) do update set name = excluded.name, creator_name = excluded.creator_name;',
+  `delete from public.characters where slug not in (${charRows.map((c) => sqlText(c.slug)).join(', ')});`,
+  'commit;',
+  '',
+].join('\n')
+fs.writeFileSync(path.join(root, 'supabase', 'characters.sql'), charactersSql)
+const noCreator = characters.filter((c) => !c.creatorName).map((c) => c.name)
+if (noCreator.length) console.warn(`[build-data] 창작자를 몰라 창고 목록에서 뺀 캐릭터: ${noCreator.join(', ')}`)
+
 fs.mkdirSync(path.dirname(outFile), { recursive: true })
 fs.writeFileSync(outFile, JSON.stringify(world, null, 2))
 console.log(

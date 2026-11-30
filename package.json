@@ -8,9 +8,11 @@
     "build": "node scripts/build-data.mjs && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "data": "node scripts/build-data.mjs"
+    "data": "node scripts/build-data.mjs",
+    "inbox": "node scripts/pull-inbox.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "cytoscape": "^3.30.4",
     "cytoscape-fcose": "^2.2.0",
     "mermaid": "^11.17.2",
