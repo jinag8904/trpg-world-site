@@ -1,4 +1,4 @@
-// 창조자가 승인한(approved) 답과 제안을 창고에서 가져와 화면에 찍는다.
+// 창작자가 승인한(approved) 답변과 제안을 창고에서 가져와 화면에 찍는다.
 // 쓰는 법: npm run inbox            → 승인된 것만
 //          npm run inbox -- all     → 상태와 상관없이 전부
 // .env.local의 주소와 공개용 열쇠만 쓴다. (누구나 읽을 수 있는 내용만 가져온다)
@@ -50,8 +50,8 @@ const nameOf = (item) => members.find((m) => m.user_id === item.user_id)?.displa
 const charName = (slug) => characters.find((c) => c.slug === slug)?.name || slug
 const about = (item) => (item.character_slug ? ` (인물: ${charName(item.character_slug)})` : '')
 
-const lines = [`# ${wantAll ? '들어온 답과 제안 전부' : '창조자가 승인한 답과 제안'}`, '']
-lines.push(`## 답 ${answers.length}개`, '')
+const lines = [`# ${wantAll ? '들어온 답변과 제안 전부' : '창작자가 승인한 답변과 제안'}`, '']
+lines.push(`## 답변 ${answers.length}개`, '')
 for (const a of answers) lines.push(`- [${a.status}] ${a.question_text}${about(a)}`, `  - ${nameOf(a)}: ${a.body}`, `  - id: ${a.id}`)
 lines.push('', `## 제안 ${proposals.length}개`, '')
 for (const p of proposals) lines.push(`- [${p.status}] ${p.target} · ${p.title}${about(p)}`, `  - ${nameOf(p)}: ${p.body}`, `  - id: ${p.id}`)

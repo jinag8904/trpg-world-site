@@ -11,8 +11,8 @@ const NAV = [
   { to: '/places', label: '장소' },
   { to: '/events', label: '사건' },
   { to: '/relations', label: '관계도' },
-  { to: '/questions', label: '질문함' },
-  { to: '/proposals', label: '제안함' },
+  { to: '/questions', label: '설정 채우기' },
+  { to: '/proposals', label: '설정 제안하기' },
 ]
 
 export default function Layout({ children }) {
@@ -60,7 +60,7 @@ export default function Layout({ children }) {
             ))}
             {supabase && (
               <NavLink to="/account" className="nav-link account-link">
-                {member ? member.display_name : session ? '창조자 등록' : '로그인'}
+                {member ? member.display_name : session ? '창작자 등록' : '로그인'}
               </NavLink>
             )}
           </nav>

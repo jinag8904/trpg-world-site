@@ -116,6 +116,44 @@ const characters = parseTable(fileText('characters/_index.md'))
   })
   .filter(Boolean)
 
+// 인물 페이지 탭의 재료: 맨 위 칸들(- 이름: 값), 테마곡, '## 칸'들, 관계 목록
+const YOUTUBE_ID = /(?:youtube\.com\/watch\?(?:[^#\s)]*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([\w-]{11})/
+const slugSet = new Set(characters.map((c) => c.slug))
+const cleanLabel = (s) =>
+  stripLinks(s)
+    .replace(/\[(확정|후보|미정|제안|보류)\]/g, '')
+    .replace(/\s*→.*$/, '')
+    .replace(/\s*\([^)]*파일[^)]*\)/g, '')
+    .replace(/[.\s]+$/, '')
+    .trim()
+
+for (const c of characters) {
+  const md = fileText(c.file)
+  const top = md.split(/\n## /)[0]
+  const fields = []
+  for (const line of top.split('\n')) {
+    const m = /^- ([^:\n]{1,20}):\s*(.*)$/.exec(line)
+    if (m) fields.push({ key: m[1].trim(), value: m[2].trim() })
+  }
+  const field = (key) => fields.find((f) => f.key === key)?.value || ''
+  c.intro = field('한 줄 소개')
+  c.themes = [...field('테마').matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
+    .map((m) => ({ title: m[1], url: m[2], videoId: (YOUTUBE_ID.exec(m[2]) || [])[1] || null }))
+  for (const t of c.themes) if (!t.videoId) console.warn(`[build-data] ${c.name}의 테마 링크에서 유튜브 영상을 찾지 못했어요: ${t.url}`)
+  c.fields = fields.filter((f) => !['창작자', '출처 세션', '한 줄 소개', '테마'].includes(f.key))
+  c.sections = splitSections(md)
+
+  // 관계 칸의 맨 윗줄 "- [이름](파일.md) — 설명 — …"에서 상대와 짧은 설명을 뽑는다.
+  const rel = c.sections.find((s) => s.title === '관계')
+  c.relations = []
+  for (const line of (rel ? rel.markdown : '').split('\n')) {
+    const m = /^- \[([^\]]+)\]\(([^)#]+)\.md(?:#[^)]*)?\)\s*(.*)$/.exec(line)
+    if (!m || !slugSet.has(m[2]) || m[2] === c.slug) continue
+    const parts = m[3].replace(/^—\s*/, '').split(/\s+—\s+/)
+    c.relations.push({ target: m[2], label: cleanLabel(parts[0] || ''), detail: cleanLabel(parts.slice(1).join(' — ')) })
+  }
+}
+
 // 세력 목록: factions/_overview.md의 '세력 목록' 표
 const overviewSections = splitSections(fileText('factions/_overview.md'))
 const factionListSection = overviewSections.find((s) => s.title === '세력 목록')
@@ -246,14 +284,22 @@ function parseRelationMap(code) {
 }
 for (const map of relationMaps) map.graph = parseRelationMap(map.code)
 
-// 빈칸 목록: 인물 파일에서 [미정]이 들어간 줄을 모은다. 질문함의 재료.
+// 빈칸 목록: 인물 파일에서 [미정]이 들어간 줄을 모은다. 설정 채우기 페이지의 재료.
+// "## 능력" 아래 "- [미정]"처럼 줄에 [미정]만 있으면, 무엇이 미정인지 알 수 있게 칸 제목을 붙인다.
 const blanks = characters
   .map((c) => {
-    const lines = fileText(c.file)
-      .split('\n')
-      .filter((l) => l.includes('[미정]') && !l.startsWith('#'))
-      .map((l) => stripLinks(l.replace(/^\s*-\s*/, '').trim()))
-    return { slug: c.slug, name: c.name, items: lines }
+    let heading = ''
+    const lines = []
+    for (const raw of fileText(c.file).split('\n')) {
+      if (raw.startsWith('#')) {
+        heading = raw.replace(/^#+\s*/, '').trim()
+        continue
+      }
+      if (!raw.includes('[미정]')) continue
+      const text = stripLinks(raw.replace(/^\s*-\s*/, '').trim())
+      lines.push(text === '[미정]' && heading ? `${heading} [미정]` : text)
+    }
+    return { slug: c.slug, name: c.name, items: [...new Set(lines)] }
   })
   .filter((b) => b.items.length)
 

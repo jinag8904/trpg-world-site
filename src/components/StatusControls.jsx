@@ -1,15 +1,18 @@
 import { useState } from 'react'
-import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
+import { supabase, friendlyError } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 
-// 답·제안의 처리 상태 버튼. 그 캐릭터의 창작자와 진에게만 보인다.
+// 답변·제안의 처리 상태 버튼. 그 캐릭터의 창작자와 관리자에게만 보인다.
 // kind: 'answers' | 'proposals'
+const BUTTON_LABEL = { approved: '승인', rejected: '거절' }
 export default function StatusControls({ kind, item, onChanged }) {
   const { canModerate, isAdmin } = useAuth()
   const [error, setError] = useState('')
   if (!supabase || !canModerate(item.character_slug)) return null
 
-  const options = isAdmin ? ['approved', 'held', 'rejected', 'accepted', 'new'] : ['approved', 'held', 'rejected', 'new']
+  // 이미 켜진 버튼을 다시 누르면 처리를 취소하고 '새로 들어옴'으로 돌아간다.
+  // 답변·제안 카드에서는 승인과 거절만 고른다. 반영됨은 관리 화면에서만 표시한다.
+  const options = ['approved', 'rejected']
 
   async function change(status) {
     setError('')
@@ -23,14 +26,17 @@ export default function StatusControls({ kind, item, onChanged }) {
 
   return (
     <div className="status-row" role="group" aria-label="처리 상태 바꾸기">
+      <span className="status-row-label">{isAdmin ? '관리자 처리' : '창작자 처리'}</span>
       {options.map((s) => (
         <button
           key={s}
           type="button"
           className={item.status === s ? `state-button active state-${s}` : 'state-button'}
-          onClick={() => change(s)}
+          aria-pressed={item.status === s}
+          title={item.status === s ? '다시 누르면 취소돼요' : undefined}
+          onClick={() => change(item.status === s ? 'new' : s)}
         >
-          {s === 'new' ? '되돌리기' : STATUS_LABEL[s]}
+          {BUTTON_LABEL[s]}
         </button>
       ))}
       {error && <span className="form-error" role="alert">{error}</span>}

@@ -15,7 +15,8 @@ const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)
 
 // 세력 상자 안에 사람을 넣고, 관계 선을 색과 점선으로 보여 주는 움직이는 관계도.
 // graph: build-data가 관계도 mermaid에서 만든 { groups, nodes, edges }
-export default function RelationGraph({ graph }) {
+// compact: 인물 페이지의 작은 관계도. 선 위 글자를 숨기고(누르면 옆에 나옴), 가운데 인물을 강조한다.
+export default function RelationGraph({ graph, compact = false }) {
   const boxRef = useRef(null)
   const cyRef = useRef(null)
   const [selected, setSelected] = useState(null)
@@ -44,8 +45,9 @@ export default function RelationGraph({ graph }) {
     }))
     const colorOf = (groupId) => graph.groups.find((g) => g.id === groupId)?.colors
     const nodeEls = graph.nodes.map((n) => {
-      const c = colorOf(n.group)
+      const c = n.colors || colorOf(n.group)
       return {
+        classes: n.center ? 'center' : '',
         data: {
           id: n.id,
           label: n.label,
@@ -160,7 +162,7 @@ export default function RelationGraph({ graph }) {
             'target-arrow-shape': 'data(arrow)',
             'target-arrow-color': 'data(color)',
             'arrow-scale': 0.9,
-            label: 'data(label)',
+            label: compact ? '' : 'data(label)',
             'font-size': 10,
             'font-family': '"Noto Sans KR", sans-serif',
             color: muted,
@@ -171,6 +173,7 @@ export default function RelationGraph({ graph }) {
             'text-rotation': 'none',
           },
         },
+        { selector: 'node.center[kind = "person"]', style: { width: 62, height: 62, 'border-color': accent, 'border-width': 4, 'font-weight': 700 } },
         { selector: '.faded', style: { opacity: 0.15 } },
         { selector: 'node.focus[kind = "person"]', style: { 'border-color': accent, 'border-width': 5 } },
       ],
@@ -185,7 +188,7 @@ export default function RelationGraph({ graph }) {
       padding: 24,
       nodeSeparation: 90,
       nodeRepulsion: () => 12000,
-      idealEdgeLength: () => 130,
+      idealEdgeLength: () => (compact ? 110 : 130),
       edgeElasticity: () => 0.35,
       nestingFactor: 0.15,
       gravity: 0.25,
@@ -252,7 +255,7 @@ export default function RelationGraph({ graph }) {
       mount.remove()
       cyRef.current = null
     }
-  }, [elements, dark])
+  }, [elements, dark, compact])
 
   if (!graph || elements.length === 0) {
     return <p className="muted">이 관계도에는 아직 그릴 사람이 없어요.</p>
@@ -261,7 +264,7 @@ export default function RelationGraph({ graph }) {
   const character = selected ? characterForLabel(selected.label) : null
 
   return (
-    <div className="graph-layout">
+    <div className={compact ? 'graph-layout compact' : 'graph-layout'}>
       <div className="graph-canvas" ref={boxRef} role="img" aria-label="세력별로 묶은 인물 관계도. 사람을 누르면 관계가 옆에 나와요." />
       <aside className="graph-side" aria-live="polite">
         {selected ? (

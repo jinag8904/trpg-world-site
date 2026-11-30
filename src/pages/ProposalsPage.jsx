@@ -38,7 +38,7 @@ export default function ProposalsPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title">제안함</h1>
+      <h1 className="page-title">설정 제안하기</h1>
       <p className="muted">설정을 고치거나 새로 더하고 싶을 때 남기는 곳이에요. 제안마다 아래에서 다 같이 토론할 수 있어요.</p>
       {!supabase && <Notice title="제안과 토론은 아직 준비 중이에요">지금은 진행 방식만 볼 수 있어요.</Notice>}
 
@@ -47,15 +47,15 @@ export default function ProposalsPage() {
         <ol className="steps">
           <li><strong>제안</strong> 고치거나 더하고 싶은 설정과 이유를 적어요.</li>
           <li><strong>토론</strong> 다른 친구들이 댓글로 의견을 나눠요.</li>
-          <li><strong>승인</strong> 인물에 대한 제안은 그 인물의 창작자가, 세계 전체에 대한 제안은 진이 승인해요.</li>
-          <li><strong>검증과 반영</strong> 진이 Claude와 함께 기존 설정과 부딪히지 않는지 확인하고, 공식 설정에 넣은 뒤 반영함으로 표시해요.</li>
+          <li><strong>승인</strong> 인물에 대한 제안은 그 인물의 창작자가, 세계 전체에 대한 제안은 관리자가 승인해요.</li>
+          <li><strong>검증과 반영</strong> 관리자가 기존 설정과 부딪히지 않는지 확인하고, 공식 설정에 넣은 뒤 반영됨으로 표시해요.</li>
         </ol>
       </article>
 
       {supabase && member && <ProposalForm onSubmitted={load} />}
       {supabase && !member && (
         <Notice title="로그인하면 제안할 수 있어요">
-          <Link to="/account">로그인하고 창조자로 등록</Link>하면 제안과 댓글을 남길 수 있어요.
+          <Link to="/account">로그인하고 창작자로 등록</Link>하면 제안과 댓글을 남길 수 있어요.
         </Notice>
       )}
       {loadError && <p className="form-error" role="alert">{loadError}</p>}
@@ -187,7 +187,7 @@ function ProposalCard({ proposal, comments, onChanged }) {
       <h3 className="proposal-title">{proposal.title}</h3>
       <p className="proposal-meta">{nameOf(proposal.user_id, proposal.nickname)} · {new Date(proposal.created_at).toLocaleDateString('ko-KR')}</p>
       <p className="proposal-body">{proposal.body}</p>
-      {proposal.admin_note && <p className="admin-note">진의 메모: {proposal.admin_note}</p>}
+      {proposal.admin_note && <p className="admin-note">관리자 메모: {proposal.admin_note}</p>}
       <StatusControls kind="proposals" item={proposal} onChanged={onChanged} />
 
       <div className="thread">

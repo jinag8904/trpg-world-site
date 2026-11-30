@@ -1,13 +1,13 @@
--- TRPG 통합세계 사이트의 창고(Supabase) 설계. (2판: 로그인한 창조자 방식)
+-- TRPG 통합세계 사이트의 창고(Supabase) 설계. (2판: 로그인한 창작자 방식)
 -- Supabase 대시보드 → SQL Editor에 이 파일 내용을 통째로 붙여 넣고 Run 한다.
 -- 여러 번 실행해도 망가지지 않게 짰다. 1판을 이미 실행했어도 그대로 다시 실행하면 된다.
 --
--- 흐름: 새로 들어옴(new) → 창조자 승인(approved) → 반영함(accepted, 진만)
---       보류함(held), 반영 안 함(rejected)은 창조자나 진이 표시할 수 있다.
+-- 흐름: 새로 들어옴(new) → 창작자 승인(approved) → 반영함(accepted, 진만)
+--       보류함(held), 반영 안 함(rejected)은 창작자나 진이 표시할 수 있다.
 -- 반영함은 진이 Claude와 검증한 뒤, 세계관 파일에 적고 나서 표시한다.
 
 -- ─────────────────────────────────────────────
--- 1. 창조자 명단과 캐릭터 목록
+-- 1. 창작자 명단과 캐릭터 목록
 -- ─────────────────────────────────────────────
 create table if not exists public.members (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -62,7 +62,7 @@ alter table public.proposals add column if not exists user_id uuid references au
 alter table public.proposals add column if not exists character_slug text;
 alter table public.comments add column if not exists user_id uuid references auth.users (id) on delete set null;
 
--- 처리 상태에 approved(창조자 승인)를 더한다.
+-- 처리 상태에 approved(창작자 승인)를 더한다.
 alter table public.answers drop constraint if exists answers_status_check;
 alter table public.answers add constraint answers_status_check check (status in ('new', 'approved', 'accepted', 'held', 'rejected'));
 alter table public.proposals drop constraint if exists proposals_status_check;
@@ -165,7 +165,7 @@ begin
 end;
 $$;
 
--- 처음 한 번: 초대 코드를 확인하고 창조자로 등록한다.
+-- 처음 한 번: 초대 코드를 확인하고 창작자로 등록한다.
 create or replace function public.join_as_creator(p_code text, p_creator_name text, p_display_name text)
 returns void language plpgsql security definer set search_path = public
 as $$
@@ -236,7 +236,7 @@ $$;
 
 -- 상태 바꾸기
 --  진: 무엇이든
---  창조자: 자기 캐릭터에 대한 글만, approved / held / rejected / new 로만 (반영함은 진만)
+--  창작자: 자기 캐릭터에 대한 글만, approved / held / rejected / new 로만 (반영함은 진만)
 create or replace function public.set_status(p_kind text, p_id uuid, p_status text)
 returns void language plpgsql security definer set search_path = public
 as $$
@@ -264,6 +264,49 @@ begin
   execute format('update public.%I set status = $1 where id = $2', p_kind) using p_status, p_id;
 end;
 $$;
+
+-- 내 답 고치기·지우기: 본인 답만, 아직 '새로 들어옴'일 때만 (승인된 뒤에는 바꿀 수 없다)
+create or replace function public.update_my_answer(p_id uuid, p_body text)
+returns void language plpgsql security definer set search_path = public
+as $
+declare a public.answers;
+begin
+  perform private.require_member();
+  select * into a from public.answers where id = p_id;
+  if a.id is null or a.user_id is distinct from auth.uid() then
+    raise exception 'not_your_answer' using errcode = 'P0001';
+  end if;
+  if a.status <> 'new' then
+    raise exception 'answer_locked' using errcode = 'P0001';
+  end if;
+  if char_length(trim(coalesce(p_body, ''))) = 0 then
+    raise exception 'empty_body' using errcode = 'P0001';
+  end if;
+  update public.answers set body = trim(p_body) where id = p_id;
+end;
+$;
+
+create or replace function public.delete_my_answer(p_id uuid)
+returns void language plpgsql security definer set search_path = public
+as $
+declare a public.answers;
+begin
+  perform private.require_member();
+  select * into a from public.answers where id = p_id;
+  if a.id is null or a.user_id is distinct from auth.uid() then
+    raise exception 'not_your_answer' using errcode = 'P0001';
+  end if;
+  if a.status <> 'new' then
+    raise exception 'answer_locked' using errcode = 'P0001';
+  end if;
+  delete from public.answers where id = p_id;
+end;
+$;
+
+revoke all on function public.update_my_answer(uuid, text) from public, anon;
+revoke all on function public.delete_my_answer(uuid) from public, anon;
+grant execute on function public.update_my_answer(uuid, text) to authenticated;
+grant execute on function public.delete_my_answer(uuid) to authenticated;
 
 revoke all on function private.require_member() from public;
 grant execute on function public.is_admin() to anon, authenticated;

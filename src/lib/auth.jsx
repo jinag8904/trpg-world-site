@@ -1,4 +1,4 @@
-// 로그인 상태와 창조자 명단을 사이트 전체에서 함께 쓴다.
+// 로그인 상태와 창작자 명단을 사이트 전체에서 함께 쓴다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase.js'
 import world from './world.js'
@@ -27,7 +27,7 @@ export function AuthProvider({ children }) {
     if (!supabase) return
     const { data, error } = await supabase.from('members').select('user_id, creator_name, display_name')
     if (error) {
-      console.warn('[auth] 창조자 명단을 불러오지 못했어요:', error)
+      console.warn('[auth] 창작자 명단을 불러오지 못했어요:', error)
       return
     }
     setMembers(data || [])
@@ -52,7 +52,7 @@ export function AuthProvider({ children }) {
     const userId = session?.user?.id || null
     const member = members.find((m) => m.user_id === userId) || null
     const nameOf = (id, fallback) => members.find((m) => m.user_id === id)?.display_name || fallback || '누군가'
-    // 이 캐릭터에 대한 글을 처리할 수 있는지: 진이거나, 그 캐릭터의 창작자
+    // 이 캐릭터에 대한 글을 처리할 수 있는지: 관리자이거나, 그 캐릭터의 창작자
     const canModerate = (slug) => isAdmin || Boolean(member && slug && creatorOfSlug[slug] && creatorOfSlug[slug] === member.creator_name)
     return { ready, session, userId, member, members, isAdmin, nameOf, canModerate, refreshMembers }
   }, [ready, session, members, isAdmin, refreshMembers])
