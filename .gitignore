@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 진의 컴퓨터 경로가 들어 있어서 올리지 않는다
+site.config.json

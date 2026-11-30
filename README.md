@@ -2,7 +2,7 @@
 
 친구들과 함께한 TRPG 세계관을 구경하고, 빈칸에 답하고, 설정을 제안하는 사이트.
 
-- 설정 원본: `C:/Users/hamme/OneDrive/덕질/세계관/TRPG-통합세계` (경로는 `site.config.json`)
+- 설정 원본: 진의 세계관 폴더. 경로는 `site.config.json`에 적는다. 이 파일은 Git에 올리지 않으니, 처음에는 `site.config.example.json`을 복사해 만들고 `worldDir`을 채운다.
 - `src/data/world.json`은 스크립트가 만든다. 직접 고치지 않는다.
 
 ## 실행

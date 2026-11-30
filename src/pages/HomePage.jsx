@@ -49,7 +49,7 @@ export default function HomePage() {
           <h2 className="panel-title">이 세계의 결</h2>
           <ul className="link-list">
             <li><Link to="/about/races">종족·비인간 존재</Link><span className="muted"> 오니, 요마, 영물, 귀신</span></li>
-            <li><Link to="/about/abilities">능력·기술</Link><span className="muted"> 이능, 도술, 포탈, 기술의 결</span></li>
+            <li><Link to="/about/abilities">능력·기술</Link><span className="muted"> 이능, 도술, 순간이동 게이트, 기술의 결</span></li>
             <li><Link to="/relations">관계도</Link><span className="muted"> 세력별로 묶은 세 장</span></li>
             <li><Link to="/events">사건</Link><span className="muted"> 신화 시대부터 지금까지</span></li>
           </ul>

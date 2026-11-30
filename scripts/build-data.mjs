@@ -5,7 +5,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const root = process.cwd()
-const config = readJson(path.join(root, 'site.config.json'), {})
+// site.config.json은 진의 컴퓨터에만 있다(Git에 올리지 않음). 없으면 예시 파일을 복사해서 만든다.
+const configFile = path.join(root, 'site.config.json')
+if (!fs.existsSync(configFile)) {
+  console.warn('[build-data] site.config.json이 없어요. site.config.example.json을 복사해 site.config.json을 만들고, worldDir에 세계관 폴더 경로를 넣어 주세요.')
+  process.exit(1)
+}
+const config = readJson(configFile, {})
 const worldDir = config.worldDir
 const outFile = path.join(root, config.outFile || 'src/data/world.json')
 
