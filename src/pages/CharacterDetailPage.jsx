@@ -4,6 +4,7 @@ import world, { characterBySlug, colorForAffiliation } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
 import FactionBadge from '../components/FactionBadge.jsx'
 import RelationGraph from '../components/RelationGraph.jsx'
+import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
 
 const TABS = [
   { id: 'profile', label: '프로필' },
@@ -53,6 +54,7 @@ export default function CharacterDetailPage() {
   const openTab = (id) => setParams(id === 'profile' ? {} : { tab: id }, { replace: true })
 
   return (
+    <ThreadProvider pageFile={file}>
     <section className="page character" style={style}>
       <p className="eyebrow"><Link to="/characters">인물</Link></p>
       <header className={hit ? 'char-hero has-color' : 'char-hero'}>
@@ -96,7 +98,7 @@ export default function CharacterDetailPage() {
             </dl>
           )}
           {profileSections.map((s) => (
-            <Section key={s.title} title={s.title} markdown={s.markdown} file={file} />
+            <Section key={s.title} title={s.title} markdown={s.markdown} file={file} character={character} />
           ))}
           {profileSections.length === 0 && !character.fields?.length && <p className="muted">아직 적힌 프로필이 없어요.</p>}
         </div>
@@ -109,13 +111,13 @@ export default function CharacterDetailPage() {
           ) : (
             <p className="muted">관계도로 그릴 만큼 이어진 인물이 아직 없어요.</p>
           )}
-          <Section title="관계" markdown={sectionOf('관계')?.markdown} file={file} />
+          <Section title="관계" markdown={sectionOf('관계')?.markdown} file={file} character={character} />
         </div>
       )}
 
       {tab === 'history' && (
         <div className="panel prose char-panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history">
-          <Section title="과거·사건" markdown={sectionOf('과거·사건')?.markdown} file={file} />
+          <Section title="과거·사건" markdown={sectionOf('과거·사건')?.markdown} file={file} character={character} />
         </div>
       )}
 
@@ -126,15 +128,20 @@ export default function CharacterDetailPage() {
           <Link className="button" to={`/questions?s=${encodeURIComponent(character.name)}`}>설정 채우기에서 보기</Link>
         </aside>
       )}
+      <OrphanThreads known={(character.sections || []).map((s) => s.title)} />
     </section>
+    </ThreadProvider>
   )
 }
 
-function Section({ title, markdown, file }) {
+function Section({ title, markdown, file, character }) {
   const empty = isEmpty(markdown)
   return (
-    <section className={empty ? 'char-section empty' : 'char-section'}>
-      <h2 id={`s-${title}`}>{title}</h2>
+    <section className={empty ? "char-section threaded empty" : "char-section threaded"} data-thread-section={title}>
+      <div className="char-section-head">
+        <h2 id={`s-${title}`}>{title}</h2>
+        {character && <SectionThread sectionTitle={title} targetLabel={`인물 · ${character.name} · ${title}`} characterSlug={character.slug} />}
+      </div>
       {empty ? <p className="muted">아직 빈칸이에요.</p> : <Markdown sourceFile={file}>{markdown}</Markdown>}
     </section>
   )

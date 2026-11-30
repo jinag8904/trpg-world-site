@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import world, { bodyOf, colorForAffiliation } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
+import SectionThread, { ThreadProvider } from '../components/SectionThread.jsx'
 
 const overview = 'factions/_overview.md'
 
@@ -13,6 +14,7 @@ export default function FactionsPage() {
   const members = (f) => world.characters.filter((c) => colorForAffiliation(c.affiliation)?.key && f.name.includes(colorForAffiliation(c.affiliation).key.split(' ')[0]))
 
   return (
+    <ThreadProvider pageFile={overview}>
     <section className="page">
       <h1 className="page-title">세력</h1>
       <p className="muted">닌자 세력의 여섯 유파와, 그 밖의 세력들이에요. 유파 이름은 원작 이름이고, 이 세계에서 쓸 이름은 아직 정하는 중이에요.</p>
@@ -40,13 +42,17 @@ export default function FactionsPage() {
 
       <div className="section-stack">
         {sections.map((s) => (
-          <article key={s.title} className="panel" id={`s-${s.title}`}>
-            <h2 className="panel-title">{s.title}</h2>
+          <article key={s.title} className="panel threaded" id={`s-${s.title}`} data-thread-section={s.title}>
+            <div className="char-section-head">
+              <h2 className="panel-title">{s.title}</h2>
+              <SectionThread sectionTitle={s.title} targetLabel={`세력 · ${s.title}`} />
+            </div>
             <Markdown sourceFile={overview}>{s.markdown}</Markdown>
           </article>
         ))}
       </div>
     </section>
+    </ThreadProvider>
   )
 }
 
@@ -63,12 +69,17 @@ export function FactionDetailPage() {
     )
   }
   return (
+    <ThreadProvider pageFile={file}>
     <section className="page">
       <p className="eyebrow"><Link to="/factions">세력</Link></p>
-      <h1 className="page-title">{world.files[file].title}</h1>
-      <article className="panel prose">
+      <div className="char-section-head">
+        <h1 className="page-title">{world.files[file].title}</h1>
+        <SectionThread sectionTitle="전체" targetLabel={`세력 · ${world.files[file].title}`} />
+      </div>
+      <article className="panel prose" data-thread-section="전체">
         <Markdown sourceFile={file}>{bodyOf(file)}</Markdown>
       </article>
     </section>
+    </ThreadProvider>
   )
 }

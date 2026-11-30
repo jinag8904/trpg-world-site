@@ -208,18 +208,7 @@ begin
 end;
 $$;
 
-create or replace function public.submit_proposal(p_target text, p_title text, p_body text, p_character_slug text default null)
-returns uuid language plpgsql security definer set search_path = public
-as $$
-declare m public.members; new_id uuid;
-begin
-  m := private.require_member();
-  insert into public.proposals (target, nickname, title, body, user_id, character_slug)
-  values (trim(p_target), m.display_name, trim(p_title), trim(p_body), m.user_id, nullif(trim(p_character_slug), ''))
-  returning id into new_id;
-  return new_id;
-end;
-$$;
+-- submit_proposal은 아래 "항목 댓글" 부분에서 만든다.
 
 create or replace function public.submit_comment(p_proposal_id uuid, p_body text)
 returns uuid language plpgsql security definer set search_path = public
@@ -314,14 +303,105 @@ grant execute on function public.my_creator_name() to authenticated;
 grant execute on function public.join_as_creator(text, text, text) to authenticated;
 grant execute on function public.update_display_name(text) to authenticated;
 grant execute on function public.submit_answer(text, text, text, text) to authenticated;
-grant execute on function public.submit_proposal(text, text, text, text) to authenticated;
 grant execute on function public.submit_comment(uuid, text) to authenticated;
 grant execute on function public.set_status(text, uuid, text) to authenticated;
 revoke execute on function public.join_as_creator(text, text, text) from anon;
 revoke execute on function public.submit_answer(text, text, text, text) from anon;
-revoke execute on function public.submit_proposal(text, text, text, text) from anon;
 revoke execute on function public.submit_comment(uuid, text) from anon;
 revoke execute on function public.set_status(text, uuid, text) from anon;
+
+-- 뷰 페이지의 항목(## 제목)마다 다는 댓글, 그리고 항목에 대한 수정 제안
+create table if not exists public.section_comments (
+  id uuid primary key default gen_random_uuid(),
+  page_file text not null,
+  section_title text not null,
+  quote text check (quote is null or char_length(quote) <= 500),
+  body text not null check (char_length(body) between 1 and 2000),
+  user_id uuid references auth.users (id) on delete set null,
+  nickname text not null check (char_length(nickname) between 1 and 30),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz
+);
+create index if not exists section_comments_page_idx on public.section_comments (page_file, section_title, created_at);
+
+alter table public.proposals add column if not exists page_file text;
+alter table public.proposals add column if not exists section_title text;
+alter table public.proposals add column if not exists quote text;
+
+alter table public.section_comments enable row level security;
+drop policy if exists "section_comments_read" on public.section_comments;
+create policy "section_comments_read" on public.section_comments for select using (true);
+drop policy if exists "section_comments_admin_delete" on public.section_comments;
+create policy "section_comments_admin_delete" on public.section_comments for delete using (public.is_admin());
+grant select on public.section_comments to anon, authenticated;
+grant delete on public.section_comments to authenticated;
+
+create or replace function public.submit_section_comment(p_page_file text, p_section_title text, p_body text, p_quote text default null)
+returns uuid language plpgsql security definer set search_path = public
+as $$
+declare m public.members; new_id uuid;
+begin
+  m := private.require_member();
+  insert into public.section_comments (page_file, section_title, quote, body, user_id, nickname)
+  values (trim(p_page_file), trim(p_section_title), nullif(trim(p_quote), ''), trim(p_body), m.user_id, m.display_name)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+create or replace function public.update_my_section_comment(p_id uuid, p_body text)
+returns void language plpgsql security definer set search_path = public
+as $$
+begin
+  perform private.require_member();
+  if char_length(trim(coalesce(p_body, ''))) = 0 then
+    raise exception 'empty_body' using errcode = 'P0001';
+  end if;
+  update public.section_comments set body = trim(p_body), updated_at = now() where id = p_id and user_id = auth.uid();
+  if not found then
+    raise exception 'not_your_comment' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+create or replace function public.delete_my_section_comment(p_id uuid)
+returns void language plpgsql security definer set search_path = public
+as $$
+begin
+  perform private.require_member();
+  delete from public.section_comments where id = p_id and user_id = auth.uid();
+  if not found then
+    raise exception 'not_your_comment' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+-- 수정 제안도 어느 항목에 대한 것인지 기억한다. (예전 4개짜리 함수는 지우고 새로 만든다)
+drop function if exists public.submit_proposal(text, text, text, text);
+create or replace function public.submit_proposal(p_target text, p_title text, p_body text, p_character_slug text default null,
+  p_page_file text default null, p_section_title text default null, p_quote text default null)
+returns uuid language plpgsql security definer set search_path = public
+as $$
+declare m public.members; new_id uuid;
+begin
+  m := private.require_member();
+  insert into public.proposals (target, nickname, title, body, user_id, character_slug, page_file, section_title, quote)
+  values (trim(p_target), m.display_name, trim(p_title), trim(p_body), m.user_id, nullif(trim(p_character_slug), ''),
+    nullif(trim(p_page_file), ''), nullif(trim(p_section_title), ''), nullif(trim(p_quote), ''))
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+
+revoke all on function public.submit_section_comment(text, text, text, text) from public, anon;
+revoke all on function public.update_my_section_comment(uuid, text) from public, anon;
+revoke all on function public.delete_my_section_comment(uuid) from public, anon;
+revoke all on function public.submit_proposal(text, text, text, text, text, text, text) from public, anon;
+grant execute on function public.submit_section_comment(text, text, text, text) to authenticated;
+grant execute on function public.update_my_section_comment(uuid, text) to authenticated;
+grant execute on function public.delete_my_section_comment(uuid) to authenticated;
+grant execute on function public.submit_proposal(text, text, text, text, text, text, text) to authenticated;
+
 
 -- ─────────────────────────────────────────────
 -- 6. 진이 직접 실행할 것 (주석을 풀고 값만 바꿔서)

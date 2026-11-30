@@ -629,3 +629,108 @@ button.button { font: inherit; cursor: pointer; }
 .my-post-q { margin: 0; font-size: 13px; color: var(--muted); }
 .my-post-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .my-post-link { font-size: 13px; align-self: flex-start; }
+
+/* 사건: 세로 연표 */
+.ev-section { display: flex; flex-direction: column; gap: 14px; }
+.ev-section-head { display: flex; flex-direction: column; gap: 6px; }
+.ev-notes { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.ev-notes .md p { margin: 0; }
+.ev-line { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; display: flex; flex-direction: column; gap: 14px; }
+.ev-line::before { content: ''; position: absolute; left: 19px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+.ev-item { position: relative; display: grid; grid-template-columns: 32px 1fr; gap: 14px; align-items: start; scroll-margin-top: 80px; }
+.ev-dot {
+  position: relative;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 14px;
+  background: var(--accent);
+  color: var(--bg);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+.ev-item.loose .ev-dot { background: var(--surface-2); color: var(--muted); }
+.ev-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ev-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.ev-title { margin: 0; font-size: 18px; }
+.ev-source { font-size: 12px; color: var(--muted); }
+.ev-what { font-size: 15px; }
+.ev-what p, .ev-note { margin: 0; }
+.ev-note { font-size: 13px; color: var(--muted); }
+.ev-cast { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-chip { display: inline-block; font-size: 13px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+.ev-chip.has-color { border-color: var(--f-stroke); background: color-mix(in srgb, var(--f-fill) 35%, transparent); }
+.ev-chip:hover { border-color: var(--accent); }
+.ev-place { font-size: 13px; align-self: flex-start; }
+.ev-more summary { cursor: pointer; font-size: 13px; color: var(--accent); }
+.ev-more[open] summary { margin-bottom: 6px; }
+.ev-more .md { font-size: 14px; }
+.ev-empty { margin: 0; font-size: 13px; }
+
+/* 항목 의견 */
+.char-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.char-section-head h2, .char-section-head h1 { flex: 1 1 auto; }
+.char-section-head .thread-wrap, .ev-card-head .thread-wrap { display: contents; }
+.thread-panel { flex-basis: 100%; order: 10; display: flex; flex-direction: column; gap: 10px; padding: 12px; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.thread-toggle { font: inherit; font-size: 13px; padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.thread-toggle:hover { color: var(--accent); border-color: var(--accent); }
+.thread-toggle.has { color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.thread-toggle[aria-expanded="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.thread-list .thread-item { background: var(--surface-2); border-radius: 8px; font-size: 14px; }
+.thread-kind { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--surface); color: var(--muted); margin-right: 6px; }
+.thread-kind.proposal { color: var(--accent); }
+.thread-quote { margin: 0; padding: 4px 10px; border-left: 3px solid var(--line); color: var(--muted); font-size: 13px; }
+.thread-kinds { display: flex; flex-wrap: wrap; gap: 8px; }
+.thread-kind-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.thread-kind-pick.active { border-color: var(--accent); }
+.thread-kind-pick .muted { font-size: 12px; }
+.thread-form textarea { font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); width: 100%; box-sizing: border-box; }
+.orphan-threads h3 { font-size: 15px; margin: 8px 0 6px; }
+/* 항목 의견: 한 개의 모양 다듬기 */
+.thread-list .thread-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.thread-item .answer-head > span:first-child { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.thread-item .thread-kind { display: inline-block; margin-right: 0; line-height: 1.6; }
+.thread-item .answer-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 15px; }
+.thread-item .answer-foot { padding-top: 6px; border-top: 1px dashed var(--line); }
+.thread-item .answer-foot .status-row { border-top: 0; padding-top: 0; }
+.thread-panel .thread-form { border: 0; padding: 0; background: transparent; }
+/* 의견 목록은 항목 내용 아래에 펼쳐지게: 제목 | 버튼 / 내용 / 의견 */
+.threaded { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 8px; align-items: start; }
+.threaded > * { grid-column: 1 / -1; min-width: 0; }
+.threaded > .char-section-head, .threaded > .ev-card-head { display: contents; }
+.threaded > .char-section-head > h2, .threaded > .ev-card-head > h3 { grid-column: 1; margin: 0; }
+.threaded .thread-toggle { grid-column: 2; justify-self: end; }
+.threaded .thread-panel { grid-column: 1 / -1; order: 99; margin: 0; }
+.threaded > .ev-card-head > .ev-source { grid-column: 1 / -1; }
+.char-section.threaded > .char-section-head > h2 { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+/* 문장 드래그 */
+.quote-pop {
+  position: fixed;
+  z-index: 50;
+  transform: translateX(-50%);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+.thread-quote-pick { display: flex; align-items: flex-start; gap: 8px; }
+.thread-quote-pick .thread-quote { flex: 1; }
+/* 장소: 카드 */
+.pl-overview { border-left: 4px solid var(--accent); }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.pl-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; scroll-margin-top: 80px; }
+.pl-title { margin: 0; font-size: 19px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.pl-name-note { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 1px 8px; }
+.pl-what { font-size: 15px; line-height: 1.6; }
+.pl-what p { margin: 0; }
+.pl-chip-note { color: var(--muted); font-size: 12px; }

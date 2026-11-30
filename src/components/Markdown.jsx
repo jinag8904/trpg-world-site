@@ -7,7 +7,8 @@ import Mermaid from './Mermaid.jsx'
 
 // [확정] 같은 상태 표시를 배지로 보이게 하려고, 먼저 `확정` 같은 인라인 코드로 바꾼다.
 const STATUS_RE = new RegExp(`\\[(${STATUS.join('|')})\\]`, 'g')
-const toBadges = (md) => (md || '').replace(STATUS_RE, '`$1`')
+// [확정]은 너무 많아서 보이지 않게 지우고, 나머지(미정·후보 등)만 배지로 보여 준다.
+const toBadges = (md) => (md || '').replace(/[ \t]?\[확정\]/g, '').replace(STATUS_RE, '`$1`')
 
 const textOf = (children) =>
   (Array.isArray(children) ? children : [children])

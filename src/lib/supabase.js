@@ -30,6 +30,7 @@ export function friendlyError(error) {
   if (msg.includes('admin_only_status')) return '반영됨은 관리자만 표시할 수 있어요.'
   if (msg.includes('not_your_answer')) return '내가 쓴 답변만 수정하거나 삭제할 수 있어요.'
   if (msg.includes('answer_locked')) return '이미 처리된 답변이라 수정하거나 삭제할 수 없어요. 바꾸고 싶으면 새 답변을 남겨 주세요.'
+  if (msg.includes('not_your_comment')) return '내가 쓴 댓글만 수정하거나 삭제할 수 있어요.'
   if (msg.includes('empty_body')) return '답변을 적어 주세요.'
   if (msg.includes('check constraint')) return '글이 너무 길거나 비어 있어요. 길이를 확인해 주세요.'
   if (msg.includes('Failed to fetch') || msg.includes('NetworkError')) return '창고에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.'
