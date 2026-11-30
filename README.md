@@ -9,6 +9,7 @@
 - `npm run dev` : 설정 원본을 읽어 데이터를 만들고, 개발 서버를 켠다 (http://localhost:5173)
 - `npm run data` : 데이터와 `supabase/characters.sql`만 다시 만든다
 - `npm run build` : 데이터를 만들고 `dist/`에 배포용 파일을 만든다
+- `npm run deploy` : 배포용 파일을 만들어 `gh-pages` 브랜치에 올린다. 1~2분 뒤 https://jinag8904.github.io/trpg-world-site/ 에 반영된다. 세계관 파일을 고친 뒤에는 이걸 다시 실행한다.
 - `npm run inbox` : 창조자가 승인한 답과 제안을 글로 뽑는다 (`npm run inbox -- all`은 전부). 이걸 Claude에게 넘겨 검증·반영한다.
 
 ## 창고(Supabase) 연결
