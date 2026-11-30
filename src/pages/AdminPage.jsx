@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import world from '../lib/world.js'
+import world, { placeOf } from '../lib/world.js'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
@@ -33,11 +33,86 @@ export default function AdminPage() {
       )}
       {supabase && session && isAdmin && (
         <>
+          <NewOpinions />
           <Inbox />
           <MemberList />
         </>
       )}
     </section>
+  )
+}
+
+const SEEN_KEY = 'trpg-admin-seen-at'
+
+// 새 의견: 항목에 달린 댓글과 수정 제안을 최신순으로 모으고, 어디에 달렸는지와 그 자리로 가는 링크를 보여 준다.
+function NewOpinions() {
+  const { nameOf } = useAuth()
+  const [items, setItems] = useState([])
+  const [error, setError] = useState('')
+  const [seenAt, setSeenAt] = useState(() => localStorage.getItem(SEEN_KEY) || '')
+  const [showAll, setShowAll] = useState(false)
+
+  useEffect(() => {
+    ;(async () => {
+      const [c, p] = await Promise.all([
+        supabase.from('section_comments').select('*').order('created_at', { ascending: false }).limit(100),
+        supabase.from('proposals').select('*').order('created_at', { ascending: false }).limit(100),
+      ])
+      if (c.error || p.error) {
+        console.warn('[AdminPage] 새 의견을 불러오지 못했어요:', c.error || p.error)
+        setError('새 의견을 불러오지 못했어요.')
+        return
+      }
+      const list = [
+        ...(c.data || []).map((x) => ({ ...x, kind: '댓글' })),
+        ...(p.data || []).map((x) => ({ ...x, kind: '수정 제안' })),
+      ].sort((a, b) => b.created_at.localeCompare(a.created_at))
+      setItems(list)
+    })()
+  }, [])
+
+  const isNew = (x) => !seenAt || x.created_at > seenAt
+  const fresh = items.filter(isNew)
+  const shown = showAll ? items : fresh
+
+  function markSeen() {
+    const now = new Date().toISOString()
+    localStorage.setItem(SEEN_KEY, now)
+    setSeenAt(now)
+  }
+
+  return (
+    <article className="panel new-opinions">
+      <header className="new-op-head">
+        <h2 className="panel-title">새 의견 <span className="count">{fresh.length}</span></h2>
+        <div className="form-actions">
+          <button type="button" className="button" onClick={() => setShowAll((v) => !v)}>{showAll ? '새 것만 보기' : `전체 보기 (${items.length})`}</button>
+          {fresh.length > 0 && <button type="button" className="button" onClick={markSeen}>모두 봤어요</button>}
+        </div>
+      </header>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {shown.length === 0 && <p className="muted">{showAll ? '아직 의견이 없어요.' : '마지막으로 본 뒤에 새로 올라온 의견이 없어요.'}</p>}
+      <ul className="new-op-list">
+        {shown.map((x) => {
+          const place = placeOf(x.page_file, x.section_title)
+          return (
+            <li key={x.kind + x.id} className={isNew(x) ? 'new-op is-new' : 'new-op'}>
+              <div className="new-op-meta">
+                <span className={x.kind === '댓글' ? 'thread-kind' : 'thread-kind proposal'}>{x.kind}</span>
+                {isNew(x) && <span className="new-dot">새</span>}
+                <span className="new-op-where">{place ? place.label : x.target || '설정 제안하기'}</span>
+                <span className="muted">{nameOf(x.user_id, x.nickname)} · {new Date(x.created_at).toLocaleString('ko-KR')}</span>
+                {x.status && x.status !== 'new' && <span className={`state state-${x.status}`}>{STATUS_LABEL[x.status]}</span>}
+              </div>
+              {x.title && !x.page_file && <p className="new-op-title">{x.title}</p>}
+              {x.quote && <blockquote className="thread-quote">{x.quote}</blockquote>}
+              <p className="new-op-body">{x.body}</p>
+              {place?.to ? <Link to={place.to} className="new-op-go">그 자리로 가기 →</Link> : <Link to="/proposals" className="new-op-go">설정 제안하기에서 보기 →</Link>}
+            </li>
+          )
+        })}
+      </ul>
+    </article>
   )
 }
 

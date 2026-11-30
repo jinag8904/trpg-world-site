@@ -316,7 +316,6 @@ const world = {
   readme: {
     purpose: section('목적'),
     sessions: section('통합할 TRPG 세션'),
-    excluded: section('이 세계에 넣지 않는 세계'),
     blankMap: section('빈칸 지도'),
     glossary: section('용어'),
     originalTerms: section('원작 용어 대응표'),

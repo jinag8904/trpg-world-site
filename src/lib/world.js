@@ -98,3 +98,28 @@ export function bodyOf(rel) {
 }
 
 export const unique = (list) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'))
+
+// 의견이 달린 자리(파일 + 항목 제목)를 사람이 읽는 이름과 사이트 주소로 바꾼다. 관리 화면에서 쓴다.
+const PAGE_NAMES = {
+  'timeline.md': '사건',
+  'places.md': '장소',
+  'factions/_overview.md': '세력',
+  'races.md': '종족',
+  'abilities.md': '능력·기술',
+  'README.md': '홈',
+}
+
+export function placeOf(pageFile, sectionTitle) {
+  if (!pageFile) return null
+  const section = sectionTitle || ''
+  let page = PAGE_NAMES[pageFile]
+  const ch = /^characters\/(.+)\.md$/.exec(pageFile)
+  if (ch) page = `인물 · ${characterBySlug(ch[1])?.name || ch[1]}`
+  else if (!page) page = world.files[pageFile]?.title || pageFile
+  // 관계도와 빈칸 지도는 README에 있지만 보이는 페이지가 따로 있다.
+  if (pageFile === 'README.md' && section.startsWith('관계도')) return { label: `관계도 › ${section.replace(/^관계도 · /, '')}`, to: '/relations' }
+  if (pageFile === 'README.md' && section.startsWith('빈칸 지도')) return { label: `홈 › ${section}`, to: `/?s=${encodeURIComponent('빈칸 지도')}` }
+  const route = routeForFile(pageFile)
+  const to = route ? (section && section !== '전체' ? `${route}?s=${encodeURIComponent(section)}` : route) : null
+  return { label: section && section !== '전체' ? `${page} › ${section}` : page, to }
+}

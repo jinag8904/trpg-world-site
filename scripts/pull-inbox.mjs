@@ -1,6 +1,6 @@
-// 창작자가 승인한(approved) 답변과 제안을 창고에서 가져와 화면에 찍는다.
-// 쓰는 법: npm run inbox            → 승인된 것만
-//          npm run inbox -- all     → 상태와 상관없이 전부
+// 창작자가 승인한 답변·수정 제안을 창고에서 가져와, 반영할 자리(파일 › 항목)별로 묶어 찍는다.
+// 쓰는 법: npm run inbox            → 승인된 것만 (같은 자리의 댓글을 맥락으로 함께)
+//          npm run inbox -- all     → 상태와 상관없이 답변·제안·댓글 전부
 // .env.local의 주소와 공개용 열쇠만 쓴다. (누구나 읽을 수 있는 내용만 가져온다)
 import { readFileSync, existsSync } from 'node:fs'
 
@@ -39,20 +39,70 @@ async function get(path) {
   return res.json()
 }
 
-const [answers, proposals, members, characters] = await Promise.all([
+const [answers, proposals, comments, members, characters] = await Promise.all([
   get(`answers?select=*${filter}&order=created_at`),
   get(`proposals?select=*${filter}&order=created_at`),
+  get('section_comments?select=*&order=created_at'),
   get('members?select=user_id,display_name,creator_name'),
   get('characters?select=slug,name'),
 ])
 
+const LABEL = { new: '새로 들어옴', approved: '승인됨', accepted: '반영됨', rejected: '거절됨', held: '보류함' }
 const nameOf = (item) => members.find((m) => m.user_id === item.user_id)?.display_name || item.nickname || '누군가'
 const charName = (slug) => characters.find((c) => c.slug === slug)?.name || slug
-const about = (item) => (item.character_slug ? ` (인물: ${charName(item.character_slug)})` : '')
 
-const lines = [`# ${wantAll ? '들어온 답변과 제안 전부' : '창작자가 승인한 답변과 제안'}`, '']
-lines.push(`## 답변 ${answers.length}개`, '')
-for (const a of answers) lines.push(`- [${a.status}] ${a.question_text}${about(a)}`, `  - ${nameOf(a)}: ${a.body}`, `  - id: ${a.id}`)
-lines.push('', `## 제안 ${proposals.length}개`, '')
-for (const p of proposals) lines.push(`- [${p.status}] ${p.target} · ${p.title}${about(p)}`, `  - ${nameOf(p)}: ${p.body}`, `  - id: ${p.id}`)
+// 반영할 자리: 세계관 폴더 안의 파일과 그 파일의 항목(## 제목)
+function placeOf(item, kind) {
+  if (item.page_file) return { file: item.page_file, section: item.section_title || '(파일 전체)' }
+  if (kind === 'answer') {
+    const blank = /^blank:([^:]+):(.*)$/.exec(item.question_key || '')
+    if (blank) return { file: `characters/${blank[1]}.md`, section: `[미정] 줄: ${blank[2]}` }
+    if ((item.question_key || '').startsWith('open:')) return { file: 'README.md', section: '열린 질문' }
+  }
+  if (item.character_slug) return { file: `characters/${item.character_slug}.md`, section: '(항목 정보 없음)' }
+  return { file: '(자리 정보 없음)', section: item.target || '' }
+}
+
+// 자리별로 묶는다: 파일 → 항목 → 글들
+const groups = new Map()
+const add = (place, entry) => {
+  const k = `${place.file} > ${place.section}`
+  if (!groups.has(k)) groups.set(k, { ...place, entries: [], comments: [] })
+  groups.get(k).entries.push(entry)
+}
+for (const a of answers) add(placeOf(a, 'answer'), { kind: '답변', item: a, head: a.question_text })
+for (const p of proposals) add(placeOf(p, 'proposal'), { kind: '수정 제안', item: p, head: p.title })
+
+// 댓글: 기본은 위 자리들에 달린 것만(맥락용), all이면 전부
+for (const c of comments) {
+  const place = placeOf(c, 'comment')
+  const k = `${place.file} > ${place.section}`
+  if (groups.has(k)) groups.get(k).comments.push(c)
+  else if (wantAll) {
+    groups.set(k, { ...place, entries: [], comments: [c] })
+  }
+}
+
+const lines = [`# ${wantAll ? '들어온 답변·제안·댓글 전부' : '창작자가 승인한 답변과 제안'} (자리별)`, '']
+lines.push('자리 = 세계관 폴더 안의 파일 › 항목. 인용은 친구가 드래그해서 고른 문장이에요.', '')
+const sorted = [...groups.values()].sort((a, b) => a.file.localeCompare(b.file) || a.section.localeCompare(b.section))
+for (const g of sorted) {
+  lines.push(`## ${g.file} › ${g.section}`)
+  if (g.file.startsWith('characters/')) lines.push(`(인물: ${charName(g.file.replace(/^characters\//, '').replace(/\.md$/, ''))})`)
+  for (const e of g.entries) {
+    const it = e.item
+    lines.push(`- [${e.kind} · ${LABEL[it.status] || it.status}] ${e.head || ''}`.trimEnd())
+    if (it.quote) lines.push(`  - 인용: "${it.quote}"`)
+    lines.push(`  - ${nameOf(it)}: ${String(it.body).replace(/\n/g, ' / ')}`)
+    lines.push(`  - id: ${it.id}`)
+  }
+  if (g.comments.length) {
+    lines.push('- 같은 자리의 댓글:')
+    for (const c of g.comments) {
+      lines.push(`  - ${nameOf(c)}: ${String(c.body).replace(/\n/g, ' / ')}${c.quote ? ` (인용: "${c.quote}")` : ''}`)
+    }
+  }
+  lines.push('')
+}
+if (sorted.length === 0) lines.push('(없음)')
 console.log(lines.join('\n'))

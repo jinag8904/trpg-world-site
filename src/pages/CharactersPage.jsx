@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import world, { colorForAffiliation, unique } from '../lib/world.js'
 import CharacterCard from '../components/CharacterCard.jsx'
 
@@ -6,7 +7,9 @@ const ALL = '전체'
 
 export default function CharactersPage() {
   const [query, setQuery] = useState('')
-  const [session, setSession] = useState(ALL)
+  // 홈의 세션 카드에서 ?session=이름 으로 들어오면 그 세션으로 걸러 둔다.
+  const [params] = useSearchParams()
+  const [session, setSession] = useState(params.get('session') || ALL)
   const [creator, setCreator] = useState(ALL)
   const [faction, setFaction] = useState(ALL)
 
@@ -19,7 +22,7 @@ export default function CharactersPage() {
     const q = query.trim()
     return world.characters.filter((c) => {
       if (q && !`${c.name} ${c.affiliation}`.includes(q)) return false
-      if (session !== ALL && c.session !== session) return false
+      if (session !== ALL && !c.session.startsWith(session)) return false
       if (creator !== ALL && c.creator !== creator) return false
       if (faction !== ALL && factionOf(c) !== faction) return false
       return true
