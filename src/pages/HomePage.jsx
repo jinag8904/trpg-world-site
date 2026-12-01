@@ -31,7 +31,10 @@ const sessionNames = () =>
 export default function HomePage() {
   const sessions = sessionNames().map((name) => ({ name, people: world.characters.filter((c) => c.session.startsWith(name)) }))
   const creators = unique(world.characters.map((c) => c.creator.replace('?', '')).filter((s) => s && s !== '[미정]' && !s.includes('NPC')))
-  const blankCount = world.blanks.reduce((n, b) => n + b.items.length, 0) + world.openQuestions.length
+  const blankCount =
+    world.blanks.reduce((n, b) => n + b.items.length, 0) +
+    (world.otherBlanks || []).reduce((n, b) => n + b.items.length, 0) +
+    world.openQuestions.length
   // 다른 페이지에서 빈칸 지도·용어 등으로 링크해 오면 접힌 자료를 펼쳐 둔다.
   const [params] = useSearchParams()
   const moreOpen = ['빈칸 지도', '용어', '원작 용어 대응표'].includes(params.get('s'))

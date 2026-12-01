@@ -62,11 +62,22 @@ export default function ProposalsPage() {
 
       {supabase && (
         <div className="section-stack">
-          <h2 className="section-heading">들어온 제안 {proposals.length}개</h2>
-          {proposals.length === 0 && <p className="muted">아직 들어온 제안이 없어요.</p>}
-          {proposals.map((p) => (
+          {/* 반영된 제안은 진행 중인 것과 섞이지 않게 아래에 접어 둔다. */}
+          <h2 className="section-heading">진행 중인 제안 {proposals.filter((p) => p.status !== 'accepted').length}개</h2>
+          {proposals.filter((p) => p.status !== 'accepted').length === 0 && <p className="muted">지금 진행 중인 제안이 없어요.</p>}
+          {proposals.filter((p) => p.status !== 'accepted').map((p) => (
             <ProposalCard key={p.id} proposal={p} comments={comments[p.id] || []} onChanged={load} />
           ))}
+          {proposals.some((p) => p.status === 'accepted') && (
+            <details className="panel thread-done">
+              <summary>반영된 제안 {proposals.filter((p) => p.status === 'accepted').length}개</summary>
+              <div className="section-stack">
+                {proposals.filter((p) => p.status === 'accepted').map((p) => (
+                  <ProposalCard key={p.id} proposal={p} comments={comments[p.id] || []} onChanged={load} />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
     </section>

@@ -1,4 +1,4 @@
-import { colorForAffiliation } from '../lib/world.js'
+import { colorForAffiliation, tidyOriginal } from '../lib/world.js'
 
 // 소속 글자를 세력 색 배지로 보여 준다. 색을 못 찾으면 기본 색을 쓴다.
 export default function FactionBadge({ text }) {
@@ -9,7 +9,7 @@ export default function FactionBadge({ text }) {
     : undefined
   return (
     <span className={hit ? 'faction-badge' : 'faction-badge plain'} style={style}>
-      {text}
+      {tidyOriginal(text)}
     </span>
   )
 }

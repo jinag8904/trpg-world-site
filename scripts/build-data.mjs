@@ -303,6 +303,57 @@ const blanks = characters
   })
   .filter((b) => b.items.length)
 
+// 인물 밖 파일(장소·사건·세력·종족·능력)의 [미정]도 질문으로 모은다. 항목(##, ### 제목)별로 묶는다.
+// 표의 줄(|로 시작)은 질문으로 보기 어려워서 뺀다.
+const OTHER_BLANK_FILES = ['places.md', 'timeline.md', 'races.md', 'abilities.md', ...Object.keys(files).filter((f) => f.startsWith('factions/'))]
+const PAGE_LABEL = { 'places.md': '장소', 'timeline.md': '사건', 'races.md': '종족', 'abilities.md': '능력·기술' }
+const otherBlanks = []
+for (const file of OTHER_BLANK_FILES) {
+  if (!files[file]) continue
+  const page = PAGE_LABEL[file] || (file === 'factions/_overview.md' ? '세력' : `세력 · ${files[file].title.replace(/\s*\(이름 \[미정\]\)/, '')}`)
+  let heading = '(소개)'
+  const bySection = new Map()
+  for (const raw of fileText(file).split('\n')) {
+    if (/^#{2,3}\s/.test(raw)) {
+      heading = raw.replace(/^#+\s*/, '').trim()
+      continue
+    }
+    if (raw.startsWith('# ') || raw.trim().startsWith('|') || !raw.includes('[미정]')) continue
+    const text = stripLinks(raw.replace(/^\s*(>\s*)?-?\s*/, '').trim())
+    const item = text === '[미정]' ? `${heading} [미정]` : text
+    if (!bySection.has(heading)) bySection.set(heading, [])
+    bySection.get(heading).push(item)
+  }
+  for (const [section, items] of bySection) otherBlanks.push({ file, page, section, items: [...new Set(items)] })
+}
+
+// 질문 문장: questions.md의 "- [미정] 줄" + "  → 질문"을 { "파일::줄" 또는 "파일 › 항목::줄": 질문 }으로 모은다.
+// 짝이 없거나 원래 줄이 바뀐 것은 사이트에서 원래 줄을 그대로 보여 준다.
+const asks = {}
+{
+  let file = ''
+  let line = null
+  for (const raw of fileText('questions.md').split('\n')) {
+    if (raw.startsWith('## ')) {
+      file = raw.slice(3).trim()
+      line = null
+    } else if (raw.startsWith('- ')) {
+      line = raw.slice(2).trim()
+    } else if (/^\s+→\s*/.test(raw) && file && line) {
+      asks[`${file}::${line}`] = raw.replace(/^\s+→\s*/, '').trim()
+      line = null
+    }
+  }
+  const known = new Set([
+    ...blanks.flatMap((b) => b.items.map((i) => `characters/${b.slug}.md::${i}`)),
+    ...otherBlanks.flatMap((g) => g.items.map((i) => `${g.file} › ${g.section}::${i}`)),
+  ])
+  const missing = [...known].filter((k) => !asks[k])
+  if (missing.length) console.warn(`[build-data] 질문 문장이 없는 빈칸 ${missing.length}개 (questions.md에 더하면 좋아요): ${missing.slice(0, 3).join(' / ')}${missing.length > 3 ? ' …' : ''}`)
+  const stale = Object.keys(asks).filter((k) => !known.has(k))
+  if (stale.length) console.warn(`[build-data] questions.md에만 있고 지금은 없는 줄 ${stale.length}개 (반영됐거나 바뀐 줄): ${stale.slice(0, 3).join(' / ')}${stale.length > 3 ? ' …' : ''}`)
+}
+
 const world = {
   generatedAt: new Date().toISOString(),
   worldTitle: files['README.md']?.title || '세계관',
@@ -321,6 +372,8 @@ const world = {
     originalTerms: section('원작 용어 대응표'),
   },
   openQuestions,
+  otherBlanks,
+  asks,
   relationLegend,
   relationMaps,
   factionColors,

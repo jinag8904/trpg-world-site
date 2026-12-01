@@ -803,3 +803,10 @@ p, li, dd, .hero-lead { text-wrap: pretty; }
 .new-op-title { margin: 0; font-weight: 700; }
 .new-op-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .new-op-go { font-size: 13px; align-self: flex-start; }
+.q-ask { margin: 0; font-size: 16px; font-weight: 700; }
+.q-origin { font-size: 13px; color: var(--muted); }
+.q-origin p { margin: 0; }
+/* 반영된 의견·제안: 접어 두기 */
+.thread-done summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.thread-done[open] summary { margin-bottom: 8px; }
+.thread-done .thread-item, .thread-done .proposal { opacity: 0.75; }

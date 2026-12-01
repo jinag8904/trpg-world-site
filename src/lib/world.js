@@ -123,3 +123,11 @@ export function placeOf(pageFile, sectionTitle) {
   const to = route ? (section && section !== '전체' ? `${route}?s=${encodeURIComponent(section)}` : route) : null
   return { label: section && section !== '전체' ? `${page} › ${section}` : page, to }
 }
+
+// 읽기 편하게 원작 표시를 줄인다. 원본 파일은 그대로 두고 사이트에서만 바꾼다.
+//  "히라사카 기관(원작 이름)" → "히라사카 기관",  "(원작 이름: 쿠라마 신류)" / "(원작: 쿠라마 신류)" → "(쿠라마 신류)"
+export function tidyOriginal(text) {
+  return String(text || '')
+    .replace(/\s?\((원작 이름|원작 용어)\)/g, '')
+    .replace(/\((?:원작 이름|원작):\s*/g, '(')
+}

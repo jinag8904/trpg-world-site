@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
-import world, { bodyOf, colorForAffiliation } from '../lib/world.js'
+import world, { bodyOf, colorForAffiliation, tidyOriginal } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
 import SectionThread, { ThreadProvider } from '../components/SectionThread.jsx'
 
@@ -27,8 +27,8 @@ export default function FactionsPage() {
           const body = (
             <>
               <span className="faction-kind">{f.isSchool ? '유파' : '세력'}</span>
-              <span className="faction-name">{f.name.replace(/이름 \[미정\] \(원작 이름: (.+)\)/, '$1').replace('유파: ', '')}</span>
-              <span className="faction-summary">{f.summary.replace(/\[(확정|후보|미정)\]/g, '').trim()}</span>
+              <span className="faction-name">{tidyOriginal(f.name.replace(/이름 \[미정\] \(원작 이름: (.+)\)/, '$1').replace('유파: ', ''))}</span>
+              <span className="faction-summary">{tidyOriginal(f.summary).replace(/\[(확정|후보|미정)\]/g, '').trim()}</span>
               {people.length > 0 && <span className="faction-people">{people.map((p) => p.name).join(', ')}</span>}
             </>
           )

@@ -55,6 +55,10 @@ const charName = (slug) => characters.find((c) => c.slug === slug)?.name || slug
 function placeOf(item, kind) {
   if (item.page_file) return { file: item.page_file, section: item.section_title || '(파일 전체)' }
   if (kind === 'answer') {
+    // 인물 밖 파일의 빈칸: blank:파일.md:항목:줄
+    const other = /^blank:([^:]+\.md):([^:]*):(.*)$/.exec(item.question_key || '')
+    if (other) return { file: other[1], section: `${other[2]} › [미정] 줄: ${other[3]}` }
+    // 인물 빈칸: blank:인물:줄
     const blank = /^blank:([^:]+):(.*)$/.exec(item.question_key || '')
     if (blank) return { file: `characters/${blank[1]}.md`, section: `[미정] 줄: ${blank[2]}` }
     if ((item.question_key || '').startsWith('open:')) return { file: 'README.md', section: '열린 질문' }

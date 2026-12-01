@@ -137,7 +137,10 @@ export default function SectionThread({ sectionTitle, targetLabel, characterSlug
   }, [req, sectionTitle])
 
   if (!supabase || !ctx) return null
-  const items = itemsFor(ctx, sectionTitle)
+  // 반영된 수정 제안은 진행 중인 것처럼 보이지 않게, 개수에서 빼고 아래에 접어 둔다.
+  const all = itemsFor(ctx, sectionTitle)
+  const done = all.filter((it) => it.kind === 'proposal' && it.status === 'accepted')
+  const items = all.filter((it) => !done.includes(it))
 
   return (
     <div className="thread-wrap">
@@ -156,6 +159,14 @@ export default function SectionThread({ sectionTitle, targetLabel, characterSlug
             <ul className="thread-list">
               {items.map((it) => <ThreadItem key={it.kind + it.id} item={it} onChanged={ctx.reload} />)}
             </ul>
+          )}
+          {done.length > 0 && (
+            <details className="thread-done">
+              <summary>반영된 의견 {done.length}개</summary>
+              <ul className="thread-list">
+                {done.map((it) => <ThreadItem key={it.kind + it.id} item={it} onChanged={ctx.reload} />)}
+              </ul>
+            </details>
           )}
           <ThreadForm sectionTitle={sectionTitle} targetLabel={targetLabel} characterSlug={characterSlug} quote={quote} onClearQuote={() => setQuote('')} onDone={() => { setQuote(''); ctx.reload() }} />
         </div>

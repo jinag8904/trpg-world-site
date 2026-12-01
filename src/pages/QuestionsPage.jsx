@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import world, { characterBySlug, colorForAffiliation } from '../lib/world.js'
+import world, { characterBySlug, colorForAffiliation, routeForFile } from '../lib/world.js'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Markdown from '../components/Markdown.jsx'
@@ -21,12 +21,31 @@ const characterGroups = world.blanks.map((b) => {
     questions: b.items.map((item) => ({
       key: `blank:${b.slug}:${stripMd(item)}`,
       md: item,
-      text: `${b.name} — ${stripMd(item)}`,
+      ask: world.asks?.[`characters/${b.slug}.md::${item}`] || null,
+      text: `${b.name} — ${stripMd(item)} ${world.asks?.[`characters/${b.slug}.md::${item}`] || ''}`,
       file: `characters/${b.slug}.md`,
     })),
   }
 })
 const characterCount = characterGroups.reduce((n, g) => n + g.questions.length, 0)
+
+// 인물 밖 파일(장소·사건·세력·종족·능력)의 빈칸. 쪽(page)별로 고를 수 있다.
+const otherGroups = (world.otherBlanks || []).map((g) => ({
+  id: `${g.file}#${g.section}`,
+  page: g.page,
+  file: g.file,
+  section: g.section,
+  to: routeForFile(g.file),
+  questions: g.items.map((item) => ({
+    key: `blank:${g.file}:${g.section}:${stripMd(item)}`,
+    md: item,
+    ask: world.asks?.[`${g.file} › ${g.section}::${item}`] || null,
+    text: `${g.page} › ${g.section} — ${stripMd(item)} ${world.asks?.[`${g.file} › ${g.section}::${item}`] || ''}`,
+    file: g.file,
+  })),
+}))
+const otherCount = otherGroups.reduce((n, g) => n + g.questions.length, 0)
+const otherPages = [...new Set(otherGroups.map((g) => g.page))]
 
 export default function QuestionsPage() {
   const { member } = useAuth()
@@ -40,6 +59,7 @@ export default function QuestionsPage() {
   const linked = characterGroups.find((g) => g.name === params.get('s'))
   const tab = params.get('tab') || (linked ? 'characters' : 'world')
   const person = params.get('who') || linked?.slug || ALL
+  const pageFilter = params.get('page') || ALL
 
   const load = useCallback(async () => {
     if (!supabase) return
@@ -81,9 +101,17 @@ export default function QuestionsPage() {
         .filter((g) => g.questions.length),
     [person, keep],
   )
+  const shownOthers = useMemo(
+    () =>
+      otherGroups
+        .filter((g) => pageFilter === ALL || g.page === pageFilter)
+        .map((g) => ({ ...g, questions: g.questions.filter(keep) }))
+        .filter((g) => g.questions.length),
+    [pageFilter, keep],
+  )
 
   const setParam = (next) => setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v && v !== ALL)), { replace: true })
-  const openTab = (id) => setParam(id === 'world' ? {} : { tab: id, who: person })
+  const openTab = (id) => setParam(id === 'world' ? {} : id === 'characters' ? { tab: id, who: person } : { tab: id, page: pageFilter })
 
   return (
     <section className="page">
@@ -106,6 +134,9 @@ export default function QuestionsPage() {
         <button type="button" role="tab" aria-selected={tab === 'characters'} className={tab === 'characters' ? 'char-tab active' : 'char-tab'} onClick={() => openTab('characters')}>
           인물별 <span className="count">{characterCount}</span>
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'others'} className={tab === 'others' ? 'char-tab active' : 'char-tab'} onClick={() => openTab('others')}>
+          장소·사건·세력 등 <span className="count">{otherCount}</span>
+        </button>
       </div>
 
       <div className="q-toolbar">
@@ -114,6 +145,12 @@ export default function QuestionsPage() {
           <select className="q-who" aria-label="인물 고르기" value={person} onChange={(e) => setParam({ tab: 'characters', who: e.target.value })}>
             <option value={ALL}>모든 인물</option>
             {characterGroups.map((g) => <option key={g.slug} value={g.slug}>{g.name} ({g.questions.length})</option>)}
+          </select>
+        )}
+        {tab === 'others' && (
+          <select className="q-who" aria-label="쪽 고르기" value={pageFilter} onChange={(e) => setParam({ tab: 'others', page: e.target.value })}>
+            <option value={ALL}>모든 쪽</option>
+            {otherPages.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         )}
         {supabase && (
@@ -154,6 +191,28 @@ export default function QuestionsPage() {
           })}
         </div>
       )}
+      {tab === 'others' && (
+        <div className="q-groups" role="tabpanel">
+          {shownOthers.length === 0 && <p className="muted">맞는 질문이 없어요.</p>}
+          {shownOthers.map((g) => (
+            <article key={g.id} className="q-group">
+              <header className="q-group-head">
+                {g.to ? (
+                  <Link to={g.section === '(소개)' ? g.to : `${g.to}?s=${encodeURIComponent(g.section)}`} className="q-group-name">{g.page} › {g.section}</Link>
+                ) : (
+                  <span className="q-group-name">{g.page} › {g.section}</span>
+                )}
+                <span className="count">{g.questions.length}</span>
+              </header>
+              <div className="q-list">
+                {g.questions.map((q) => (
+                  <QuestionCard key={q.key} q={q} answers={answers[q.key]} onSubmitted={load} />
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -171,7 +230,14 @@ function QuestionCard({ q, number, characterSlug = null, answers = [], onSubmitt
       <div className="q-card-head">
         {number && <span className="q-num">{number}</span>}
         <div className="q-body">
-          <Markdown sourceFile={q.file} className="inline q-text">{question}</Markdown>
+          {q.ask ? (
+            <>
+              <p className="q-text q-ask">{q.ask}</p>
+              <Markdown sourceFile={q.file} className="inline q-origin">{question}</Markdown>
+            </>
+          ) : (
+            <Markdown sourceFile={q.file} className="inline q-text">{question}</Markdown>
+          )}
           {related.length > 0 && (
             <div className="q-related">
               <span>관련 설정</span>
