@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import world from '../lib/world.js'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
@@ -10,6 +10,7 @@ const TARGET_KINDS = ['인물', '세력', '장소', '사건', '능력·기술', 
 
 export default function ProposalsPage() {
   const { member } = useAuth()
+  const location = useLocation()
   const [proposals, setProposals] = useState([])
   const [comments, setComments] = useState({})
   const [loadError, setLoadError] = useState('')
@@ -55,7 +56,7 @@ export default function ProposalsPage() {
       {supabase && member && <ProposalForm onSubmitted={load} />}
       {supabase && !member && (
         <Notice title="로그인하면 제안할 수 있어요">
-          <Link to="/account">로그인하고 창작자로 등록</Link>하면 제안과 댓글을 남길 수 있어요.
+          <Link to="/account" state={{ back: location.pathname + location.search }}>로그인하고 창작자로 등록</Link>하면 제안과 댓글을 남길 수 있어요.
         </Notice>
       )}
       {loadError && <p className="form-error" role="alert">{loadError}</p>}

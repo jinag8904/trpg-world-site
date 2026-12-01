@@ -1,13 +1,7 @@
 import { useState } from 'react'
 import world from '../lib/world.js'
-import RelationGraph from '../components/RelationGraph.jsx'
+import RelationGraph, { RelationLegend } from '../components/RelationGraph.jsx'
 import SectionThread, { ThreadProvider } from '../components/SectionThread.jsx'
-
-const LEGEND = [
-  { color: '#639922', label: '호감·친구·도움' },
-  { color: '#E24B4A', label: '대립·원수·해침' },
-  { color: '#888780', label: '가족·인연·그 밖' },
-]
 
 export default function RelationMapPage() {
   const maps = world.relationMaps
@@ -35,18 +29,7 @@ export default function RelationMapPage() {
         ))}
       </div>
 
-      <div className="legend">
-        {LEGEND.map((l) => (
-          <span key={l.label} className="legend-item">
-            <span className="legend-line" style={{ background: l.color }} aria-hidden="true" />
-            {l.label}
-          </span>
-        ))}
-        <span className="legend-item">
-          <span className="legend-line dashed" aria-hidden="true" />
-          점선: 숨겨지거나 한쪽만의 관계
-        </span>
-      </div>
+      <RelationLegend />
 
       {current ? <RelationGraph key={current.title} graph={current.graph} /> : <p className="muted">아직 관계도가 없어요.</p>}
 

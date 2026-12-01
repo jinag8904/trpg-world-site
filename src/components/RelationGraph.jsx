@@ -10,13 +10,40 @@ cytoscape.use(fcose)
 const cssVar = (name, fallback) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 
+// 관계 선 색의 뜻. 전체 관계도와 인물별 관계도가 같이 쓴다.
+export const RELATION_LEGEND = [
+  { color: '#639922', label: '호감·친구·도움' },
+  { color: '#E24B4A', label: '대립·원수·해침' },
+  { color: '#888780', label: '가족·인연·그 밖' },
+]
+
+export function RelationLegend() {
+  return (
+    <div className="legend">
+      {RELATION_LEGEND.map((l) => (
+        <span key={l.label} className="legend-item">
+          <span className="legend-line" style={{ background: l.color }} aria-hidden="true" />
+          {l.label}
+        </span>
+      ))}
+      <span className="legend-item">
+        <span className="legend-line dashed" aria-hidden="true" />
+        점선: 숨겨지거나 한쪽만의 관계
+      </span>
+    </div>
+  )
+}
+
 const isDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
 // 세력 상자 안에 사람을 넣고, 관계 선을 색과 점선으로 보여 주는 움직이는 관계도.
 // graph: build-data가 관계도 mermaid에서 만든 { groups, nodes, edges }
 // compact: 인물 페이지의 작은 관계도. 선 위 글자를 숨기고(누르면 옆에 나옴), 가운데 인물을 강조한다.
-export default function RelationGraph({ graph, compact = false }) {
+// detailFor(nodeId): 사람을 눌렀을 때 옆에 보여 줄 글. 있으면 선 목록 대신 이 글을 보여 준다.
+// idle: 아무도 누르지 않았을 때 안내 아래에 덧붙일 내용.
+// hint: 아무도 누르지 않았을 때의 안내 문구 (세력 관계도처럼 사람이 아닌 그림에서 바꿔 쓴다).
+export default function RelationGraph({ graph, compact = false, detailFor, idle, hint }) {
   const boxRef = useRef(null)
   const cyRef = useRef(null)
   const [selected, setSelected] = useState(null)
@@ -55,6 +82,7 @@ export default function RelationGraph({ graph, compact = false }) {
           parent: n.group && groupIds.has(n.group) ? n.group : undefined,
           fill: c?.fill || '#F1EFE8',
           stroke: c?.stroke || '#888780',
+          text: c?.text || '#444441',
           initial: n.label.replace(/[^가-힣A-Za-z]/g, '').slice(0, 1) || '?',
         },
       }
@@ -153,6 +181,24 @@ export default function RelationGraph({ graph, compact = false }) {
           },
         },
         {
+          selector: 'node[kind = "faction"]',
+          style: {
+            shape: 'round-rectangle',
+            width: 'label',
+            height: 34,
+            padding: 12,
+            'background-color': 'data(fill)',
+            'border-color': 'data(stroke)',
+            'border-width': 2,
+            label: 'data(label)',
+            'text-valign': 'center',
+            color: 'data(text)',
+            'font-size': 13,
+            'font-weight': 700,
+            'font-family': '"Noto Sans KR", sans-serif',
+          },
+        },
+        {
           selector: 'edge',
           style: {
             width: 2,
@@ -211,14 +257,14 @@ export default function RelationGraph({ graph, compact = false }) {
       node.addClass('focus')
     }
 
-    cy.on('mouseover', 'node[kind = "person"], node[kind = "box"]', (evt) => {
+    cy.on('mouseover', 'node[kind = "person"], node[kind = "box"], node[kind = "faction"]', (evt) => {
       clear()
       focus(evt.target)
     })
     cy.on('mouseout', 'node', () => {
       if (!cy.$('node.pinned').length) clear()
     })
-    cy.on('tap', 'node[kind = "person"], node[kind = "box"]', (evt) => {
+    cy.on('tap', 'node[kind = "person"], node[kind = "box"], node[kind = "faction"]', (evt) => {
       const node = evt.target
       cy.nodes().removeClass('pinned')
       node.addClass('pinned')
@@ -235,7 +281,7 @@ export default function RelationGraph({ graph, compact = false }) {
           color: edge.data('color'),
         }
       })
-      setSelected({ label: node.data('label'), relations })
+      setSelected({ id: node.id(), label: node.data('label'), relations })
     })
     cy.on('tap', (evt) => {
       if (evt.target === cy) {
@@ -262,6 +308,7 @@ export default function RelationGraph({ graph, compact = false }) {
   }
 
   const character = selected ? characterForLabel(selected.label) : null
+  const detail = selected && detailFor ? detailFor(selected.id) : null
 
   return (
     <div className={compact ? 'graph-layout compact' : 'graph-layout'}>
@@ -275,7 +322,9 @@ export default function RelationGraph({ graph, compact = false }) {
                 {character.name} 페이지로
               </Link>
             )}
-            {selected.relations.length === 0 ? (
+            {detail ? (
+              detail
+            ) : selected.relations.length === 0 ? (
               <p className="muted">이 관계도에는 이어진 선이 없어요.</p>
             ) : (
               <ul className="graph-rel-list">
@@ -291,7 +340,10 @@ export default function RelationGraph({ graph, compact = false }) {
             )}
           </>
         ) : (
-          <p className="muted">사람에게 마우스를 올리면 이어진 관계만 밝게 보여요. 누르면 여기에 관계가 정리돼요. 빈 곳을 누르면 처음으로 돌아가요.</p>
+          <>
+            <p className="muted">{hint || '사람에게 마우스를 올리면 이어진 관계만 밝게 보여요. 누르면 여기에 관계가 정리돼요. 빈 곳을 누르면 처음으로 돌아가요.'}</p>
+            {idle}
+          </>
         )}
       </aside>
     </div>

@@ -337,6 +337,9 @@ img { max-width: 100%; }
 }
 .faction-kind { font-size: 11px; letter-spacing: 0.1em; color: var(--muted); }
 .faction-name { font-family: var(--font-display); font-size: 20px; line-height: 1.3; }
+.faction-unnamed { align-self: flex-start; font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 1px 8px; }
+.faction-group .section-heading { margin-bottom: 4px; }
+.faction-group > .muted { margin: 0 0 12px; font-size: 13px; }
 .faction-summary { font-size: 13px; }
 .faction-people { font-size: 12px; color: var(--muted); }
 @media (prefers-color-scheme: dark) {
@@ -431,6 +434,18 @@ img { max-width: 100%; }
 .graph-rel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .graph-rel-list li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .rel-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: center; }
+.graph-detail { font-size: 14px; line-height: 1.6; }
+.graph-detail ul { margin: 0; padding-left: 18px; }
+.graph-detail p { margin: 0 0 6px; }
+.rel-parts { display: flex; flex-direction: column; gap: 8px; }
+.rel-part { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface-2); }
+.rel-part.meet { border-left: 4px solid var(--muted); }
+.rel-part.think { border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.rel-part-label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 2px; }
+.rel-part.think .rel-part-label { color: var(--accent); }
+.rel-other { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.rel-other-head { font-weight: 600; }
+.graph-side-subtitle { font-size: 14px; margin: 6px 0 4px; color: var(--muted); }
 .rel-dir { color: var(--muted); font-family: var(--font-mono); }
 @media (max-width: 860px) {
   .graph-layout { grid-template-columns: 1fr; }
@@ -519,7 +534,7 @@ button.button { font: inherit; cursor: pointer; }
 /* 인물 페이지: 탭 */
 .char-intro { font-size: 16px; color: var(--muted); }
 .char-intro p { margin: 0; }
-.char-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.char-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
 .char-tab {
   appearance: none;
   background: none;
@@ -733,7 +748,6 @@ button.button { font: inherit; cursor: pointer; }
 .pl-name-note { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 1px 8px; }
 .pl-what { font-size: 15px; line-height: 1.6; }
 .pl-what p { margin: 0; }
-.pl-chip-note { color: var(--muted); font-size: 12px; }
 
 /* 홈 */
 .home-block { display: flex; flex-direction: column; gap: 12px; }
@@ -764,6 +778,7 @@ button.button { font: inherit; cursor: pointer; }
 .home-join { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .home-join-card { border-left: 4px solid var(--accent); }
 .home-join-title { font-size: 17px; font-weight: 700; }
+.home-more-panel { margin-top: 14px; }
 .home-more summary { cursor: pointer; font-weight: 700; }
 .home-more[open] summary { margin-bottom: 14px; }
 @media (prefers-reduced-motion: reduce) { .home-card, .home-session, .home-join-card { transition: none; } .home-card:hover, .home-session:hover, .home-join-card:hover { transform: none; } }

@@ -1,7 +1,7 @@
 // 뷰 페이지의 항목(## 제목)마다 붙는 의견 버튼과 의견 목록.
 // 페이지 하나에 ThreadProvider를 한 번 두면, 그 안의 SectionThread들이 같은 데이터를 나눠 쓴다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import StatusControls from './StatusControls.jsx'
@@ -250,6 +250,7 @@ function ThreadItem({ item, onChanged }) {
 function ThreadForm({ sectionTitle, targetLabel, characterSlug, quote, onClearQuote, onDone }) {
   const { member } = useAuth()
   const ctx = useThreads()
+  const location = useLocation()
   const [kind, setKind] = useState('comment')
   const [body, setBody] = useState('')
   const [error, setError] = useState('')
@@ -257,7 +258,7 @@ function ThreadForm({ sectionTitle, targetLabel, characterSlug, quote, onClearQu
   const [done, setDone] = useState('')
 
   if (!member) {
-    return <Link className="button answer-open" to="/account">로그인하고 의견 남기기</Link>
+    return <Link className="button answer-open" to="/account" state={{ back: location.pathname + location.search }}>로그인하고 의견 남기기</Link>
   }
 
   async function submit(e) {

@@ -109,7 +109,7 @@ const characters = parseTable(fileText('characters/_index.md'))
       slug,
       name: link.text,
       creator: stripLinks(row['창작자']),
-      session: stripLinks(row['출처 세션']),
+      session: '', // README 세션 표에서 채운다 (아래)
       affiliation: stripLinks(row['공개 소속']),
       file: `characters/${slug}.md`,
     }
@@ -175,6 +175,17 @@ const section = (title) => {
   if (!s) console.warn(`[build-data] README에서 '${title}' 칸을 찾지 못했어요.`)
   return s ? s.markdown : ''
 }
+
+// 인물의 세션은 README '통합할 TRPG 세션' 표가 원본이다. 표의 두 번째 칸에 링크된 인물을 그 줄의 세션으로 본다.
+const sessionOfSlug = new Map()
+for (const row of parseTable(section('통합할 TRPG 세션'))) {
+  const sessionName = stripLinks(row['세션']).trim()
+  const cell = Object.values(row)[1] || ''
+  for (const m of cell.matchAll(/\]\(characters\/([^)#]+)\.md/g)) sessionOfSlug.set(m[1], sessionName)
+}
+for (const c of characters) c.session = sessionOfSlug.get(c.slug) || ''
+const noSession = characters.filter((c) => !c.session).map((c) => c.name)
+if (noSession.length) console.warn(`[build-data] README 세션 표에 없는 인물: ${noSession.join(', ')}`)
 
 const openQuestions = section('열린 질문')
   .split('\n')
@@ -276,6 +287,9 @@ function parseRelationMap(code) {
   const groupIds = new Set(groups.map((g) => g.id))
   for (const id of groupIds) nodes.delete(id)
 
+  // style 줄이 상자가 아닌 칸을 가리키면 그 칸의 색으로 쓴다 (세력 관계도처럼 세력이 곧 칸일 때).
+  for (const n of nodes.values()) if (groupStyles[n.id]) n.colors = groupStyles[n.id]
+
   return {
     groups: groups.map((g) => ({ ...g, colors: groupStyles[g.id] || null })),
     nodes: [...nodes.values()],
@@ -283,6 +297,13 @@ function parseRelationMap(code) {
   }
 }
 for (const map of relationMaps) map.graph = parseRelationMap(map.code)
+
+// 세력 관계도: factions/_overview.md '## 관계표' 아래의 mermaid 코드 블록
+const factionMapCode = (/## 관계표\n```mermaid\n([\s\S]*?)```/.exec(files['factions/_overview.md']?.markdown || '') || [])[1]
+if (!factionMapCode) console.warn('[build-data] 세력 관계표에서 관계도를 찾지 못했어요.')
+const factionGraph = factionMapCode ? parseRelationMap(factionMapCode.trim()) : null
+// 세력 관계도의 칸은 사람이 아니라 세력이다. 사이트가 세력 색 상자로 그린다.
+for (const n of factionGraph?.nodes || []) n.shape = 'faction'
 
 // 빈칸 목록: 인물 파일에서 [미정]이 들어간 줄을 모은다. 설정 채우기 페이지의 재료.
 // "## 능력" 아래 "- [미정]"처럼 줄에 [미정]만 있으면, 무엇이 미정인지 알 수 있게 칸 제목을 붙인다.
@@ -376,6 +397,7 @@ const world = {
   asks,
   relationLegend,
   relationMaps,
+  factionGraph,
   factionColors,
   blanks,
 }

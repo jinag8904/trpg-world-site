@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import world, { characterBySlug } from '../lib/world.js'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
@@ -7,12 +7,20 @@ import Notice from '../components/Notice.jsx'
 
 export default function AccountPage() {
   const { ready, session, member, isAdmin } = useAuth()
+  const back = useLocation().state?.back
+  const navigate = useNavigate()
+
+  // 답변·제안 버튼에서 들어왔다면, 로그인과 창작자 등록이 끝나는 대로 보던 페이지로 돌려보낸다.
+  useEffect(() => {
+    if (member && back) navigate(back, { replace: true })
+  }, [member, back, navigate])
 
   return (
     <section className="page">
       <h1 className="page-title">{member ? '내 정보' : '로그인'}</h1>
       {!supabase && <Notice title="창고를 연결한 뒤에 열려요">지금은 구경만 할 수 있어요.</Notice>}
       {supabase && !ready && <p className="muted">확인하는 중…</p>}
+      {supabase && ready && !member && back && <p className="muted">로그인을 마치면 보던 페이지로 돌아가요.</p>}
       {supabase && ready && !session && <LoginOrSignup />}
       {supabase && ready && session && !member && <JoinForm />}
       {supabase && ready && session && member && <Profile isAdmin={isAdmin} />}

@@ -1,10 +1,12 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import world, { characterBySlug, colorForAffiliation } from '../lib/world.js'
+import world, { characterBySlug, characterForLabel, colorForAffiliation } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
 import FactionBadge from '../components/FactionBadge.jsx'
-import RelationGraph from '../components/RelationGraph.jsx'
+import RelationGraph, { RelationLegend } from '../components/RelationGraph.jsx'
 import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
+import { characterGroups, QuestionCard } from './QuestionsPage.jsx'
+import { supabase } from '../lib/supabase.js'
 
 const TABS = [
   { id: 'profile', label: '프로필' },
@@ -34,6 +36,7 @@ export default function CharacterDetailPage() {
   const tab = params.get('tab') || tabForSection(params.get('s')) || 'profile'
 
   const graph = useMemo(() => (character ? egoGraph(character) : null), [character])
+  const relationText = useMemo(() => (character ? relationTexts(character) : null), [character])
 
   if (!character || !world.files[file]) {
     console.warn(`[CharacterDetailPage] 인물을 찾지 못했어요: ${slug}`)
@@ -107,11 +110,45 @@ export default function CharacterDetailPage() {
       {tab === 'relations' && (
         <div className="panel prose char-panel" role="tabpanel" id="panel-relations" aria-labelledby="tab-relations">
           {graph && graph.nodes.length > 1 ? (
-            <RelationGraph key={slug} graph={graph} compact />
+            // 관계 글은 아래에 한꺼번에 늘어놓지 않고, 관계도에서 사람을 누르면 그 사람과의 글만 옆에 보여 준다.
+            <section className="char-section threaded" data-thread-section="관계">
+              <div className="char-section-head">
+                <h2 id="s-관계">관계</h2>
+                <SectionThread sectionTitle="관계" targetLabel={`인물 · ${character.name} · 관계`} characterSlug={character.slug} />
+              </div>
+              <RelationLegend />
+              <RelationGraph
+                key={slug}
+                graph={graph}
+                compact
+                detailFor={(id) => {
+                  const t = relationText.bySlug.get(id)
+                  if (!t) return null
+                  return (
+                    <div className="graph-detail">
+                      {t.from && <p className="muted">{t.from} 쪽에서 적은 관계예요.</p>}
+                      {t.blocks.map((b, i) => <RelationParts key={i} parts={b.parts} file={t.file} />)}
+                    </div>
+                  )
+                }}
+                idle={
+                  relationText.others.length > 0 && (
+                    <div className="graph-detail">
+                      <h3 className="graph-side-subtitle">그 밖의 관계</h3>
+                      {relationText.others.map((b, i) => (
+                        <div key={i} className="rel-other">
+                          {b.parts.length > 0 && <Markdown sourceFile={file} className="inline rel-other-head">{b.head}</Markdown>}
+                          <RelationParts parts={b.parts.length ? b.parts : [{ kind: null, text: b.head }]} file={file} />
+                        </div>
+                      ))}
+                    </div>
+                  )
+                }
+              />
+            </section>
           ) : (
-            <p className="muted">관계도로 그릴 만큼 이어진 인물이 아직 없어요.</p>
+            <Section title="관계" markdown={sectionOf('관계')?.markdown} file={file} character={character} />
           )}
-          <Section title="관계" markdown={sectionOf('관계')?.markdown} file={file} character={character} />
         </div>
       )}
 
@@ -124,13 +161,48 @@ export default function CharacterDetailPage() {
       {blanks && (
         <aside className="panel blank-panel">
           <h2 className="panel-title">이 인물의 빈칸 {blanks.items.length}개</h2>
-          <p className="muted">아직 정해지지 않은 부분이에요. 설정 채우기에서 의견을 낼 수 있어요.</p>
-          <Link className="button" to={`/questions?s=${encodeURIComponent(character.name)}`}>설정 채우기에서 보기</Link>
+          <p className="muted">아직 정해지지 않은 부분이에요. 떠오르는 생각이 있으면 바로 답해 주세요.</p>
+          <BlankQuestions slug={character.slug} />
         </aside>
       )}
       <OrphanThreads known={(character.sections || []).map((s) => s.title)} />
     </section>
     </ThreadProvider>
+  )
+}
+
+// 이 인물의 빈칸 질문과 답변 칸. 설정 채우기 페이지와 같은 질문 카드를 쓴다.
+function BlankQuestions({ slug }) {
+  const group = characterGroups.find((g) => g.slug === slug)
+  const [answers, setAnswers] = useState({})
+
+  const load = useCallback(async () => {
+    if (!supabase) return
+    const { data, error } = await supabase
+      .from('answers')
+      .select('id, question_key, nickname, body, status, user_id, character_slug, created_at')
+      .eq('character_slug', slug)
+      .order('created_at')
+    if (error) {
+      console.warn('[BlankQuestions] 답변을 불러오지 못했어요:', error)
+      return
+    }
+    const grouped = {}
+    for (const a of data || []) (grouped[a.question_key] ||= []).push(a)
+    setAnswers(grouped)
+  }, [slug])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  if (!group) return null
+  return (
+    <div className="q-list">
+      {group.questions.map((q) => (
+        <QuestionCard key={q.key} q={q} characterSlug={slug} answers={answers[q.key]} onSubmitted={load} />
+      ))}
+    </div>
   )
 }
 
@@ -174,6 +246,86 @@ function Themes({ themes }) {
   )
 }
 
+// 관계 칸을 맨 앞 '- ' 줄 단위 덩어리로 나눈다. 하위 줄(들여쓴 줄)은 위 덩어리에 붙는다.
+// head: 맨 윗줄(상대 이름 등), parts: 하위 줄을 "접점:"·"생각:" 머리말로 나눈 것.
+function relationBlocks(markdown) {
+  const blocks = []
+  for (const line of String(markdown || '').split('\n')) {
+    if (/^- /.test(line)) blocks.push([line])
+    else if (blocks.length && line.trim()) blocks[blocks.length - 1].push(line)
+  }
+  return blocks.map((lines) => {
+    const parts = []
+    for (const raw of lines.slice(1)) {
+      const m = /^ {2}- (?:(접점|생각):\s*)?(.*)$/.exec(raw)
+      if (m) parts.push({ kind: m[1] || null, text: m[2] })
+      else if (parts.length) parts[parts.length - 1].text += ' ' + raw.trim()
+    }
+    return {
+      head: lines[0].replace(/^- /, ''),
+      parts,
+      // 첫 줄에서 같은 폴더의 인물 파일 링크를 찾는다.
+      slug: [...lines[0].matchAll(/\]\(([^)/#]+)\.md/g)].map((m) => decodeURIComponent(m[1])).find((s) => characterBySlug(s)) || null,
+    }
+  })
+}
+
+// 옆 칸에 보일 덩어리. 하위 줄이 없으면(옛 모양) 맨 윗줄을 그대로 보여 준다.
+const shownBlock = (b) => ({ parts: b.parts.length ? b.parts : [{ kind: null, text: b.head }] })
+
+// 관계도에서 사람을 눌렀을 때 보여 줄 글. 이 인물 파일의 글을 먼저 쓰고, 없으면 상대 파일에서 이 인물에 대해 적은 글을 쓴다.
+// others: 인물 파일이 없는 관계(가족, 여러 사람 등). 아무도 누르지 않았을 때 보여 준다.
+function relationTexts(center) {
+  const bySlug = new Map()
+  const others = []
+  const own = (center.sections || []).find((s) => s.title === '관계')?.markdown
+  for (const b of relationBlocks(own)) {
+    if (!b.slug) others.push(b)
+    else if (bySlug.has(b.slug)) bySlug.get(b.slug).blocks.push(shownBlock(b))
+    else bySlug.set(b.slug, { blocks: [shownBlock(b)], file: `characters/${center.slug}.md` })
+  }
+  for (const c of world.characters) {
+    if (c.slug === center.slug || bySlug.has(c.slug)) continue
+    const md = (c.sections || []).find((s) => s.title === '관계')?.markdown
+    const hits = relationBlocks(md).filter((b) => b.slug === center.slug)
+    if (hits.length) bySlug.set(c.slug, { blocks: hits.map(shownBlock), file: `characters/${c.slug}.md`, from: c.name })
+  }
+  return { bySlug, others }
+}
+
+// 접점·생각을 이름표가 달린 칸으로 나눠 보여 준다. 머리말이 없는 줄은 이름표 없이 보여 준다.
+function RelationParts({ parts, file }) {
+  return (
+    <div className="rel-parts">
+      {parts.map((p, i) => (
+        <div key={i} className={p.kind === '생각' ? 'rel-part think' : p.kind === '접점' ? 'rel-part meet' : 'rel-part'}>
+          {p.kind && <span className="rel-part-label">{p.kind === '접점' ? '접점' : '생각'}</span>}
+          <Markdown sourceFile={file} className="inline">{p.text}</Markdown>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// 전체 관계도(README)에서 두 인물 사이 선의 색·점선을 찾는 표. 키는 "slug|slug"(이 방향 그대로).
+// 같은 두 사람 사이에 선이 여러 개면 먼저 그려진 선을 쓴다.
+let edgeStyleCache = null
+function edgeStyles() {
+  if (edgeStyleCache) return edgeStyleCache
+  edgeStyleCache = new Map()
+  for (const map of world.relationMaps || []) {
+    const slugOf = new Map(map.graph.nodes.map((n) => [n.id, characterForLabel(n.label)?.slug]))
+    for (const e of map.graph.edges) {
+      const a = slugOf.get(e.source)
+      const b = slugOf.get(e.target)
+      if (!a || !b || !e.color) continue
+      const key = `${a}|${b}`
+      if (!edgeStyleCache.has(key)) edgeStyleCache.set(key, { color: e.color, dashed: e.dashed })
+    }
+  }
+  return edgeStyleCache
+}
+
 // 이 인물과 바로 이어진 인물만 모은 작은 관계도. 이 인물 쪽에서 적은 설명을 먼저 쓰고, 없으면 상대 쪽 설명을 쓴다.
 function egoGraph(center) {
   const nodeOf = (c, isCenter = false) => ({
@@ -188,7 +340,10 @@ function egoGraph(center) {
   const add = (other, label) => {
     if (!other) return
     if (!nodes.has(other.slug)) nodes.set(other.slug, nodeOf(other))
-    if (!edges.has(other.slug)) edges.set(other.slug, { id: `e-${other.slug}`, source: center.slug, target: other.slug, label })
+    if (edges.has(other.slug)) return
+    // 이 인물 → 상대 방향의 선을 먼저 찾고, 없으면 반대 방향 선의 색을 쓴다.
+    const style = edgeStyles().get(`${center.slug}|${other.slug}`) || edgeStyles().get(`${other.slug}|${center.slug}`)
+    edges.set(other.slug, { id: `e-${other.slug}`, source: center.slug, target: other.slug, label, color: style?.color, dashed: style?.dashed })
   }
   for (const r of center.relations || []) add(characterBySlug(r.target), r.label)
   for (const c of world.characters) {

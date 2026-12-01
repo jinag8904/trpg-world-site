@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation, routeForFile } from '../lib/world.js'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
@@ -12,7 +12,7 @@ const ALL = '전체'
 
 // 질문 하나: 화면에 보일 글, 답변을 모으는 열쇠, 답변을 낼 때 함께 보낼 설명
 const worldQuestions = world.openQuestions.map((q) => ({ key: `open:${stripMd(q)}`, md: q, text: stripMd(q), file: 'README.md' }))
-const characterGroups = world.blanks.map((b) => {
+export const characterGroups = world.blanks.map((b) => {
   const c = characterBySlug(b.slug)
   return {
     slug: b.slug,
@@ -49,6 +49,7 @@ const otherPages = [...new Set(otherGroups.map((g) => g.page))]
 
 export default function QuestionsPage() {
   const { member } = useAuth()
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const [answers, setAnswers] = useState({})
   const [loadError, setLoadError] = useState('')
@@ -122,7 +123,7 @@ export default function QuestionsPage() {
       {!supabase && <Notice title="답변 제출은 아직 준비 중이에요">지금은 질문만 볼 수 있어요.</Notice>}
       {supabase && !member && (
         <Notice title="로그인하면 답변할 수 있어요">
-          <Link to="/account">로그인하고 창작자로 등록</Link>하면 질문마다 답변을 남길 수 있어요.
+          <Link to="/account" state={{ back: location.pathname + location.search }}>로그인하고 창작자로 등록</Link>하면 질문마다 답변을 남길 수 있어요.
         </Notice>
       )}
       {loadError && <p className="form-error" role="alert">{loadError}</p>}
@@ -220,7 +221,7 @@ export default function QuestionsPage() {
 // 질문 끝의 "→ [링크](…)"는 질문 글에서 떼어, 아래에 '관련 설정'으로 따로 보여 준다.
 const RELATED = /\s*→\s*((?:\[[^\]]+\]\([^)]+\)[,\s·]*)+)$/
 
-function QuestionCard({ q, number, characterSlug = null, answers = [], onSubmitted }) {
+export function QuestionCard({ q, number, characterSlug = null, answers = [], onSubmitted }) {
   const count = answers?.length || 0
   const m = RELATED.exec(q.md)
   const question = m ? q.md.slice(0, m.index) : q.md

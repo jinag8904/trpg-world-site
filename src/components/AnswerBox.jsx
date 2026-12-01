@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import StatusControls from './StatusControls.jsx'
@@ -8,6 +8,7 @@ import StatusControls from './StatusControls.jsx'
 // characterSlug: 인물 빈칸이면 그 인물. 큰 질문이면 비워 둔다 (세계 전체 → 관리자가 처리).
 export default function AnswerBox({ questionKey, questionText, characterSlug = null, answers = [], onSubmitted }) {
   const { member, userId, nameOf } = useAuth()
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [body, setBody] = useState('')
   const [error, setError] = useState('')
@@ -49,7 +50,7 @@ export default function AnswerBox({ questionKey, questionText, characterSlug = n
       )}
       {done && <p className="form-ok" role="status">답변을 남겼어요. 창작자와 관리자가 확인한 뒤 반영해요.</p>}
       {supabase && !member && (
-        <Link className="button answer-open" to="/account">로그인하고 답변하기</Link>
+        <Link className="button answer-open" to="/account" state={{ back: location.pathname + location.search }}>로그인하고 답변하기</Link>
       )}
       {supabase && member && !open && (
         <button type="button" className="button answer-open" onClick={() => setOpen(true)}>✎ 답변하기</button>
