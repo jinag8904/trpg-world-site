@@ -40,7 +40,7 @@ export default function ProposalsPage() {
   return (
     <section className="page">
       <h1 className="page-title">설정 제안하기</h1>
-      <p className="muted">설정을 고치거나 새로 더하고 싶을 때 남기는 곳이에요. 제안마다 아래에서 다 같이 토론할 수 있어요.</p>
+      <p className="muted">설정을 고치거나 더하고 싶을 때 남기는 곳이에요.</p>
       {!supabase && <Notice title="제안과 토론은 아직 준비 중이에요">지금은 진행 방식만 볼 수 있어요.</Notice>}
 
       <article className="panel">

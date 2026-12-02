@@ -11,8 +11,6 @@ export default function CharacterCard({ character }) {
       <span className="char-body">
         <span className="char-name">{character.name}</span>
         <span className="char-meta">
-          {character.session && character.session !== '[미정]' ? character.session : '세션 미정'}
-          {' · '}
           {character.creator && character.creator !== '[미정]' ? character.creator : '창작자 미정'}
         </span>
         <span className="char-aff">{hit ? hit.key : character.affiliation?.replace('[미정]', '소속 미정')}</span>

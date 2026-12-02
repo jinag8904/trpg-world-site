@@ -9,6 +9,7 @@ const overview = 'factions/_overview.md'
 // 세력 페이지의 탭. section: 이 탭이 보여 주는 _overview.md의 '## 제목' (링크의 #제목으로 들어오면 그 탭을 연다)
 const TABS = [
   { id: 'list', label: '세력 목록', section: '세력 목록' },
+  { id: 'schools', label: '유파', section: '유파' },
   { id: 'map', label: '관계도', section: '관계표' },
   { id: 'conflict', label: '중심 갈등', section: '중심 갈등' },
 ]
@@ -44,6 +45,7 @@ export default function FactionsPage() {
   const schools = world.factions.filter((f) => f.isSchool)
   const others = world.factions.filter((f) => !f.isSchool && f !== ninja)
   const conflict = sectionOf('중심 갈등')
+  const schoolSection = sectionOf('유파')
 
   return (
     <ThreadProvider pageFile={overview}>
@@ -71,7 +73,7 @@ export default function FactionsPage() {
         <div role="tabpanel" id="panel-list" aria-labelledby="tab-list" className="section-stack">
           <section className="faction-group">
             <h2 className="section-heading">닌자 세력 · 여섯 유파</h2>
-            <p className="muted">{ninja ? cardSummary(ninja) + '. ' : ''}유파 이름은 원작 이름이고, 이 세계에서 쓸 이름은 아직 정하는 중이에요.</p>
+            <p className="muted">{ninja ? cardSummary(ninja) + '. ' : ''}유파 이름은 원작 이름이에요.</p>
             <FactionCards factions={schools} />
           </section>
           <section className="faction-group">
@@ -87,12 +89,22 @@ export default function FactionsPage() {
             <h2 className="panel-title" id="s-관계표">세력 관계도</h2>
             <SectionThread sectionTitle="관계표" targetLabel="세력 · 관계표" />
           </div>
-          <RelationLegend />
+          <RelationLegend thick />
           {world.factionGraph ? (
-            <RelationGraph graph={world.factionGraph} hint="세력에 마우스를 올리면 이어진 관계만 밝게 보여요. 누르면 여기에 관계가 정리돼요. 빈 곳을 누르면 처음으로 돌아가요." />
+            <RelationGraph graph={world.factionGraph} hint="세력을 누르면 그 관계만 보여요. 빈 곳을 누르면 돌아가요." />
           ) : (
             <p className="muted">아직 관계도가 없어요.</p>
           )}
+        </article>
+      )}
+
+      {tab === 'schools' && schoolSection && (
+        <article className="panel threaded" role="tabpanel" id="panel-schools" aria-labelledby="tab-schools" data-thread-section="유파">
+          <div className="char-section-head">
+            <h2 className="panel-title" id="s-유파">유파와 하위 유파</h2>
+            <SectionThread sectionTitle="유파" targetLabel="세력 · 유파" />
+          </div>
+          <Markdown sourceFile={overview}>{schoolSection.markdown}</Markdown>
         </article>
       )}
 

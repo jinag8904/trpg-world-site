@@ -10,7 +10,7 @@ const FILE = 'places.md'
 const TABS = [
   { id: 'capitol', label: '에테르', big: ['에테르', '캐피톨', '언더', '에테르의 회색 지대'] },
   { id: 'old', label: '현세', big: ['현세', '뒷세계', '현세의 회색 지대'], smallFrom: '현세' },
-  { id: 'know', label: '구역끼리 서로 아는가', big: ['구역끼리 서로 아는가'] },
+  { id: 'know', label: '누가 무엇을 아는가', big: ['누가 무엇을 아는가'] },
 ]
 const BIG = TABS.flatMap((t) => t.big)
 // 작은 장소를 나라별로 묶을 때 찾는 나라 이름 (모두 현세의 나라)

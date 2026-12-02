@@ -65,7 +65,6 @@ export default function CharacterDetailPage() {
         {character.intro && <Markdown sourceFile={file} className="char-intro">{character.intro}</Markdown>}
         <div className="char-tags">
           <FactionBadge text={character.affiliation} />
-          <span className="tag">세션 · {character.session.replace('[미정]', '미정')}</span>
           <span className="tag">창작자 · {character.creator.replace('[미정]', '미정')}</span>
         </div>
       </header>
@@ -161,7 +160,7 @@ export default function CharacterDetailPage() {
       {blanks && (
         <aside className="panel blank-panel">
           <h2 className="panel-title">이 인물의 빈칸 {blanks.items.length}개</h2>
-          <p className="muted">아직 정해지지 않은 부분이에요. 떠오르는 생각이 있으면 바로 답해 주세요.</p>
+          <p className="muted">아직 정해지지 않은 부분이에요.</p>
           <BlankQuestions slug={character.slug} />
         </aside>
       )}
@@ -307,26 +306,35 @@ function RelationParts({ parts, file }) {
   )
 }
 
-// 전체 관계도(README)에서 두 인물 사이 선의 색·점선을 찾는 표. 키는 "slug|slug"(이 방향 그대로).
-// 같은 두 사람 사이에 선이 여러 개면 먼저 그려진 선을 쓴다.
-let edgeStyleCache = null
-function edgeStyles() {
-  if (edgeStyleCache) return edgeStyleCache
-  edgeStyleCache = new Map()
-  for (const map of world.relationMaps || []) {
-    const slugOf = new Map(map.graph.nodes.map((n) => [n.id, characterForLabel(n.label)?.slug]))
-    for (const e of map.graph.edges) {
-      const a = slugOf.get(e.source)
-      const b = slugOf.get(e.target)
-      if (!a || !b || !e.color) continue
-      const key = `${a}|${b}`
-      if (!edgeStyleCache.has(key)) edgeStyleCache.set(key, { color: e.color, dashed: e.dashed })
-    }
-  }
-  return edgeStyleCache
+// 전체 관계도(README)의 인물 사이 선을 모두 모은 목록. 방향·색·점선·이름을 그대로 가진다.
+// 인물 파일이 없는 사람 칸(예: 후시미 아메)은 'x:이름'을 id로 쓰고, 이름은 extraPeople에 둔다.
+let mapEdgeCache = null
+const extraPeople = new Map()
+function mapEdges() {
+  if (mapEdgeCache) return mapEdgeCache
+  mapEdgeCache = []
+  ;(world.relationMaps || []).forEach((map, m) => {
+    const slugOf = new Map(
+      map.graph.nodes.map((n) => {
+        const slug = characterForLabel(n.label)?.slug
+        if (slug || n.shape !== 'person') return [n.id, slug]
+        const id = `x:${n.label}`
+        extraPeople.set(id, n.label)
+        return [n.id, id]
+      }),
+    )
+    map.graph.edges.forEach((e, i) => {
+      const source = slugOf.get(e.source)
+      const target = slugOf.get(e.target)
+      if (!source || !target) return
+      mapEdgeCache.push({ id: `m${m}-${i}`, source, target, label: e.label, color: e.color, dashed: e.dashed, directed: e.directed })
+    })
+  })
+  return mapEdgeCache
 }
 
-// 이 인물과 바로 이어진 인물만 모은 작은 관계도. 이 인물 쪽에서 적은 설명을 먼저 쓰고, 없으면 상대 쪽 설명을 쓴다.
+// 이 인물과 바로 이어진 인물만 모은 작은 관계도. 전체 관계도와 같이 방향마다 화살표 하나씩 그린다.
+// 전체 관계도에 선이 없는 두 사람만 인물 파일의 관계로 화살표를 긋는다(적은 쪽 → 상대).
 function egoGraph(center) {
   const nodeOf = (c, isCenter = false) => ({
     id: c.slug,
@@ -336,20 +344,35 @@ function egoGraph(center) {
     colors: colorForAffiliation(c.affiliation)?.colors,
   })
   const nodes = new Map([[center.slug, nodeOf(center, true)]])
-  const edges = new Map()
-  const add = (other, label) => {
-    if (!other) return
+  const edges = []
+  const linked = new Set()
+  const touch = (other) => {
     if (!nodes.has(other.slug)) nodes.set(other.slug, nodeOf(other))
-    if (edges.has(other.slug)) return
-    // 이 인물 → 상대 방향의 선을 먼저 찾고, 없으면 반대 방향 선의 색을 쓴다.
-    const style = edgeStyles().get(`${center.slug}|${other.slug}`) || edgeStyles().get(`${other.slug}|${center.slug}`)
-    edges.set(other.slug, { id: `e-${other.slug}`, source: center.slug, target: other.slug, label, color: style?.color, dashed: style?.dashed })
   }
-  for (const r of center.relations || []) add(characterBySlug(r.target), r.label)
+  for (const e of mapEdges()) {
+    if (e.source !== center.slug && e.target !== center.slug) continue
+    const otherId = e.source === center.slug ? e.target : e.source
+    const other = characterBySlug(otherId) || (extraPeople.has(otherId) ? { slug: otherId, name: extraPeople.get(otherId) } : null)
+    if (!other || other.slug === center.slug) continue
+    touch(other)
+    linked.add(other.slug)
+    edges.push(e)
+  }
+  const ids = new Set()
+  const addFromFile = (from, to, label) => {
+    const other = from.slug === center.slug ? to : from
+    if (!other || linked.has(other.slug)) return
+    const id = `f-${from.slug}-${to.slug}`
+    if (ids.has(id)) return
+    ids.add(id)
+    touch(other)
+    edges.push({ id, source: from.slug, target: to.slug, label, directed: true })
+  }
+  for (const r of center.relations || []) addFromFile(center, characterBySlug(r.target), r.label)
   for (const c of world.characters) {
     if (c.slug === center.slug) continue
     const r = (c.relations || []).find((x) => x.target === center.slug)
-    if (r) add(c, r.label ? `(${c.name} 쪽에서) ${r.label}` : '')
+    if (r) addFromFile(c, center, r.label)
   }
-  return { groups: [], nodes: [...nodes.values()], edges: [...edges.values()] }
+  return { groups: [], nodes: [...nodes.values()], edges }
 }

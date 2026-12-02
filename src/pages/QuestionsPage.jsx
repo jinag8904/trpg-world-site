@@ -118,7 +118,7 @@ export default function QuestionsPage() {
     <section className="page">
       <h1 className="page-title">설정 채우기</h1>
       <p className="muted">
-        이 세계에서 아직 정해지지 않은 것들이에요. 떠오르는 생각이 있으면 남겨 주세요. 인물에 대한 답변은 그 인물의 창작자가, 세계 전체에 대한 답변은 관리자가 먼저 승인하고, 관리자가 검증한 뒤 공식 설정에 반영해요.
+        아직 정해지지 않은 것들이에요. 남긴 답변은 승인을 거쳐 공식 설정에 반영돼요.
       </p>
       {!supabase && <Notice title="답변 제출은 아직 준비 중이에요">지금은 질문만 볼 수 있어요.</Notice>}
       {supabase && !member && (

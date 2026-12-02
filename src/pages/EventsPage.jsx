@@ -67,11 +67,11 @@ export default function EventsPage() {
     <ThreadProvider pageFile={FILE}>
     <section className="page">
       <h1 className="page-title">사건</h1>
-      <p className="muted">세션에서 일어난 사건과 세계의 큰 일들이에요. 카드를 누르면 자세한 내용이 펼쳐져요.</p>
+      <p className="muted">세션에서 일어난 사건과 세계의 큰 일들이에요.</p>
 
       <section className="ev-section">
         <header className="ev-section-head">
-          <h2 className="section-heading" id={orderSection ? `s-${orderSection.title}` : undefined}>시노비가미 쪽 연표</h2>
+          <h2 className="section-heading" id={orderSection ? `s-${orderSection.title}` : undefined}>연표</h2>
           {notes.length > 0 && (
             <div className="ev-notes">
               {notes.map((n) => <Markdown key={n} sourceFile={FILE} className="inline">{n}</Markdown>)}
@@ -89,7 +89,7 @@ export default function EventsPage() {
         <section className="ev-section">
           <header className="ev-section-head">
             <h2 className="section-heading">순서 밖의 사건</h2>
-            <p className="muted">먼 과거의 일이거나, 연표에서 어디쯤인지 아직 정해지지 않은 사건이에요.</p>
+            <p className="muted">먼 과거의 일이거나, 순서가 아직 정해지지 않은 사건이에요.</p>
           </header>
           <ul className="ev-line loose">
             {others.map((e) => (

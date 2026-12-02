@@ -13,31 +13,21 @@ const DOCS = {
 const MORE_TABS = [
   { id: 'blanks', label: '빈칸 지도', section: '빈칸 지도', desc: '영역마다 정해진 것과 아직 비어 있는 것을 모아 둔 지도예요.' },
   { id: 'glossary', label: '용어', section: '용어' },
-  { id: 'original', label: '원작 용어 대응표', section: '원작 용어 대응표', desc: '원작 TRPG에서 빌려 온 이름들이에요. 이 세계에서 쓸 이름은 아직 정하는 중이에요.' },
+  { id: 'original', label: '원작 용어 대응표', section: '원작 용어 대응표', desc: '원작 TRPG에서 빌려 온 이름들이에요.' },
 ]
 
 // 홈의 '둘러보기' 카드. 개수는 world.json에서 센다.
 const EXPLORE = [
-  { to: '/characters', title: '인물', desc: '세션에서 온 사람들과 그 관계', count: () => world.characters.length, unit: '명' },
+  { to: '/characters', title: '인물', desc: '이 세계의 사람들과 그 관계', count: () => world.characters.length, unit: '명' },
   { to: '/factions', title: '세력', desc: '닌자 유파부터 경찰 조직, 범죄 세력까지', count: () => world.factions.length, unit: '곳' },
-  { to: '/places', title: '장소', desc: '캐피톨, 암흑가, 학교와 무덤', count: () => world.places.length - 1, unit: '곳' },
-  { to: '/events', title: '사건', desc: '시노비가미 연표와 그 밖의 일들', count: () => world.events.length - 1, unit: '개' },
+  { to: '/places', title: '장소', desc: '에테르와 현세, 학교와 무덤', count: () => world.places.length - 1, unit: '곳' },
+  { to: '/events', title: '사건', desc: '연표와 그 밖의 일들', count: () => world.events.length - 1, unit: '개' },
   { to: '/relations', title: '관계도', desc: '세력별로 묶은 인물 관계', count: () => world.relationMaps.length, unit: '장' },
   { to: '/about/races', title: '종족', desc: '오니, 요마, 영물, 귀신', count: () => (world.races || []).length, unit: '갈래' },
   { to: '/about/abilities', title: '능력·기술', desc: '이능, 도술, 순간이동 게이트', count: () => (world.abilities || []).length, unit: '갈래' },
 ]
 
-// README '통합할 TRPG 세션' 표의 세션 이름들. 인물 수도 같은 표에 링크된 인물로 센다(build-data가 c.session을 채움).
-const sessionNames = () =>
-  world.readme.sessions
-    .split('\n')
-    .filter((l) => l.trim().startsWith('|'))
-    .slice(2)
-    .map((l) => l.split('|')[1]?.trim())
-    .filter(Boolean)
-
 export default function HomePage() {
-  const sessions = sessionNames().map((name) => ({ name, people: world.characters.filter((c) => c.session.startsWith(name)) }))
   const creators = unique(world.characters.map((c) => c.creator.replace('?', '')).filter((s) => s && s !== '[미정]' && !s.includes('NPC')))
   const blankCount =
     world.blanks.reduce((n, b) => n + b.items.length, 0) +
@@ -55,8 +45,8 @@ export default function HomePage() {
         <p className="eyebrow">근미래 SF · 판타지 · 현실과 닮은 나라들</p>
         <h1 className="hero-title">{world.worldTitle.replace(' (임시 이름)', '')}</h1>
         <p className="hero-lead">
-          친구들과 함께한 TRPG 세션의 세계와 캐릭터를 하나로 모은 세계. 숨어 사는 닌자와 요마, 다문화 도시의 이능력자,
-          암흑가의 숨은 보스, 그리고 신화 시대에서 이어진 사람들이 같은 하늘 아래 있어요.
+          친구들과 한 TRPG 세션의 캐릭터를 하나로 모은 세계예요. 닌자와 요마, 캐피톨의 이능력자, 뒷세계의 보스,
+          신화 시대에서 이어진 사람들이 함께 있어요.
         </p>
         <div className="hero-actions">
           <Link className="button primary" to="/characters">인물 둘러보기</Link>
@@ -64,7 +54,6 @@ export default function HomePage() {
         </div>
         <dl className="stats">
           <div><dt>인물</dt><dd>{world.characters.length}</dd></div>
-          <div><dt>세션</dt><dd>{sessions.length}</dd></div>
           <div><dt>창작자</dt><dd>{creators.length}</dd></div>
           <div><dt>남은 빈칸</dt><dd>{blankCount}</dd></div>
         </dl>
@@ -78,22 +67,6 @@ export default function HomePage() {
               <span className="home-card-title">{e.title}</span>
               <span className="home-card-count">{e.count()}<small>{e.unit}</small></span>
               <span className="home-card-desc">{e.desc}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="home-block" id="s-통합할 TRPG 세션">
-        <h2 className="section-heading">함께한 TRPG 세션</h2>
-        <div className="home-sessions">
-          {sessions.map((s) => (
-            <Link key={s.name} to={`/characters?session=${encodeURIComponent(s.name)}`} className="home-session">
-              <span className="home-session-name">{s.name}</span>
-              <span className="home-session-count">인물 {s.people.length}명</span>
-              <span className="home-session-people">
-                {s.people.slice(0, 4).map((p) => p.name).join(', ')}
-                {s.people.length > 4 && ` 외 ${s.people.length - 4}명`}
-              </span>
             </Link>
           ))}
         </div>

@@ -408,7 +408,9 @@ img { max-width: 100%; }
 .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .legend-line { width: 20px; height: 3px; border-radius: 2px; display: inline-block; }
+.legend-line.thick { height: 6px; background: var(--muted); }
 .legend-line.dashed { background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 9px); }
+.legend-dot.faint { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 2px dashed var(--muted); opacity: 0.7; }
 .graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
 .graph-canvas {
   height: min(72vh, 680px);
@@ -551,6 +553,12 @@ button.button { font: inherit; cursor: pointer; }
 .char-tab:hover { color: var(--fg); }
 .char-tab.active { color: var(--fg); font-weight: 700; border-bottom-color: var(--f-stroke, var(--accent)); }
 .char-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab-count { font-size: 12px; font-weight: 400; color: var(--muted); }
+/* 인물 페이지 닌자 탭의 유파 버튼 */
+.school-chips { margin-top: 12px; }
+.chip-btn { appearance: none; border: 1px solid transparent; font: inherit; font-size: 13px; cursor: pointer; }
+.chip-btn.active { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.chip-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .char-panel { display: flex; flex-direction: column; gap: 22px; }
 .char-section h2 { font-size: 17px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); scroll-margin-top: 80px; }
 .char-section.empty h2 { color: var(--muted); border-bottom-style: dashed; }

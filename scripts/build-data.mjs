@@ -137,6 +137,8 @@ for (const c of characters) {
   }
   const field = (key) => fields.find((f) => f.key === key)?.value || ''
   c.intro = field('한 줄 소개')
+  // 배경 인물: 이야기에 다시 나오지 않는 인물. 인물 목록에서 따로 모으고 관계도에서 흐리게 그린다.
+  c.background = field('상태').includes('배경 인물')
   c.themes = [...field('테마').matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
     .map((m) => ({ title: m[1], url: m[2], videoId: (YOUTUBE_ID.exec(m[2]) || [])[1] || null }))
   for (const t of c.themes) if (!t.videoId) console.warn(`[build-data] ${c.name}의 테마 링크에서 유튜브 영상을 찾지 못했어요: ${t.url}`)
@@ -219,7 +221,8 @@ for (const { code } of relationMaps) {
 
 // 관계도 mermaid 코드를 그래프 데이터(세력 묶음, 사람, 관계 선)로 바꾼다. 사이트의 움직이는 관계도가 쓴다.
 const NODE_DEF = /^(\S+?)(?:\(\((.+?)\)\)|\[(.+?)\])$/
-const EDGE_LABELED = /^(.+?)\s+(--|-\.)\s+(.+?)\s+(-->|---|\.->|\.-)\s+(.+)$/
+// '== 이름 ==>'은 굵은 화살표(숙적 등 강조할 관계)다.
+const EDGE_LABELED = /^(.+?)\s+(--|-\.|==)\s+(.+?)\s+(-->|---|\.->|\.-|==>|===)\s+(.+)$/
 const EDGE_PLAIN = /^(.+?)\s+(-->|---)\s+(.+)$/
 
 function parseRelationMap(code) {
@@ -265,9 +268,10 @@ function parseRelationMap(code) {
       edges.push({
         source: touchNode(m[1]),
         target: touchNode(m[5]),
-        label: m[3].trim(),
+        label: m[3].trim().replace(/^"(.*)"$/, '$1'),
         dashed: m[2] === '-.',
-        directed: m[4] === '-->' || m[4] === '.->',
+        thick: m[2] === '==',
+        directed: m[4] === '-->' || m[4] === '.->' || m[4] === '==>',
       })
       continue
     }
