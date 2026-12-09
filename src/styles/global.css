@@ -1591,20 +1591,50 @@ a.recent-row:hover .recent-label { color: var(--accent); }
 .weekly-teaser-question { flex: 1; min-width: 0; color: var(--strong); font-size: 16px; }
 .weekly-teaser-go { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .weekly-teaser:hover .weekly-teaser-go { color: var(--accent); }
-.weekly-question { font-size: clamp(24px, 4vw, 34px); margin: 8px 0 10px; }
-.weekly-note { margin-bottom: 18px; }
-.weekly-mine { margin: 24px 0 8px; }
-.weekly-my { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.weekly-my-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.weekly-my-preview { flex: 1; min-width: 0; color: var(--soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .weekly-my-actions { margin-left: auto; display: flex; gap: 6px; }
-.weekly-answers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.weekly-answer { border: 1px solid var(--line); border-top: 3px solid var(--weekly-color, var(--line)); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.weekly-answer-body { margin: 0; white-space: pre-wrap; color: var(--strong); }
-.weekly-answer-who { margin: 0; font-size: 14px; }
 .weekly-admin-list { margin: 12px 0 20px; padding-left: 22px; }
 .weekly-admin-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .weekly-admin-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .weekly-admin-body { flex: 1; min-width: 0; }
 .weekly-admin-current { color: var(--accent); font-size: 13px; font-weight: 700; }
 .weekly-admin-actions { display: flex; gap: 4px; }
+
+/* 금주의 질문 페이지 */
+.weekly-hero { position: relative; margin: 28px 0 8px; padding: 34px 30px 28px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%); overflow: hidden; }
+.weekly-hero-q { position: absolute; right: 18px; top: -18px; font-family: var(--font-display); font-size: clamp(110px, 18vw, 180px); line-height: 1; color: var(--accent); opacity: 0.12; pointer-events: none; }
+.weekly-question { position: relative; font-family: var(--font-display); font-size: clamp(28px, 4.6vw, 42px); line-height: 1.3; color: var(--strong); margin: 0 0 14px; text-wrap: balance; }
+.weekly-meta { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; font-size: 14px; color: var(--accent); font-weight: 600; }
+.weekly-meta-dot { color: var(--muted); }
+.weekly-note { margin: 0; font-size: 14px; color: var(--muted); }
+.weekly-login { margin-top: 20px; }
+.weekly-mine { margin: 32px 0 8px; }
+.weekly-my { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.weekly-my-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.weekly-my-preview { flex: 1; min-width: 0; color: var(--soft); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; border: 2px solid var(--weekly-color, var(--line)); background: var(--line); }
+.weekly-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.weekly-avatar.is-placeholder img { opacity: 0.5; }
+.weekly-answers { list-style: none; margin: 14px 0 0; padding: 0; columns: 300px; column-gap: 14px; }
+.weekly-answer { break-inside: avoid; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px 18px; background: color-mix(in srgb, var(--weekly-color, var(--line)) 6%, transparent); transition: border-color 0.15s ease; }
+.weekly-answer:hover { border-color: var(--weekly-color, var(--accent)); }
+.weekly-answer-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.weekly-answer-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.weekly-answer-who a { color: var(--strong); font-weight: 700; text-decoration: none; }
+.weekly-answer-who a:hover { color: var(--weekly-color, var(--accent)); }
+.weekly-answer-creator { font-size: 12px; color: var(--muted); }
+.weekly-answer-body { position: relative; margin: 0; padding-left: 14px; border-left: 2px solid var(--weekly-color, var(--accent)); white-space: pre-wrap; color: var(--fg); line-height: 1.7; }
+@media (max-width: 640px) { .weekly-hero { padding: 26px 20px 22px; } }
+.weekly-mine-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.weekly-mine-count { font-size: 13px; color: var(--muted); }
+.weekly-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 10px 6px; margin-top: 12px; }
+.weekly-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; background: none; border: 0; border-radius: 10px; color: var(--muted); font: inherit; cursor: pointer; }
+.weekly-pick .weekly-avatar { width: 52px; height: 52px; border-color: var(--line); filter: grayscale(1); opacity: 0.75; transition: filter 0.2s ease, opacity 0.2s ease, border-color 0.2s ease; }
+.weekly-pick:hover .weekly-avatar, .weekly-pick.is-answered .weekly-avatar, .weekly-pick.is-selected .weekly-avatar { filter: none; opacity: 1; border-color: var(--weekly-color, var(--accent)); }
+.weekly-pick.is-selected { background: color-mix(in srgb, var(--weekly-color, var(--accent)) 12%, transparent); color: var(--strong); }
+.weekly-pick.is-answered { color: var(--fg); }
+.weekly-pick-name { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly-pick-check { position: absolute; top: 2px; right: calc(50% - 32px); width: 18px; height: 18px; border-radius: 50%; background: var(--weekly-color, var(--accent)); color: var(--bg); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.weekly-my { margin-top: 14px; padding: 16px 18px; border: 1px solid var(--weekly-color, var(--line)); border-radius: 12px; border-bottom: 1px solid var(--weekly-color, var(--line)); }
+.weekly-my .weekly-answer-body { margin: 12px 0; }
+.weekly-my-close { margin-left: auto; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; }
+.weekly-my-close:hover { color: var(--strong); }

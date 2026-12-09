@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
-import world, { characterBySlug } from '../lib/world.js'
+import world, { characterBySlug, colorForAffiliation, imageSrc, centerOnFace, shortNameOf } from '../lib/world.js'
 import settings from '../data/settings.json'
 
 // 금주의 질문: 이번 주 질문, 내 캐릭터로 답 쓰기, 이번 주 답 목록.
@@ -76,25 +76,27 @@ export default function WeeklyQuestionPage() {
 
   return (
     <section className="page weekly">
-      <p className="eyebrow">금주의 질문</p>
+      <h1 className="page-title" data-wm="WEEKLY">금주의 질문</h1>
       {round === undefined && <p className="muted">불러오는 중…</p>}
       {round === null && !failed && <p className="muted">이번 주 질문이 아직 없습니다.</p>}
       {failed && <p className="muted">질문을 불러오지 못했습니다.</p>}
       {round && (
         <>
-          <h1 className="weekly-question">{round.question_body}</h1>
-          <p className="muted weekly-note">캐릭터가 되어 답해 주세요. 매주 월요일 0시에 새 질문으로 바뀌고, 그 주 안에는 답을 고칠 수 있습니다. 답은 프로필에 남지 않습니다.</p>
-
-          {supabase && !member && (
-            <Link className="button" to="/account" state={{ back: location.pathname }}>로그인하고 답하기</Link>
-          )}
+          <div className="weekly-hero">
+            <span className="weekly-hero-q" aria-hidden="true">Q.</span>
+            <p className="weekly-question">{round.question_body}</p>
+            <p className="weekly-meta">
+              <span>{weekRange(round.week_start)}</span>
+              <span className="weekly-meta-dot" aria-hidden="true">·</span>
+              <span>{untilNext(round.week_start)}</span>
+            </p>
+            <p className="weekly-note">캐릭터가 되어 답해 주세요. 그 주 안에는 답을 고칠 수 있고, 답은 프로필에 남지 않습니다.</p>
+            {supabase && !member && (
+              <Link className="button primary weekly-login" to="/account" state={{ back: location.pathname }}>로그인하고 답하기</Link>
+            )}
+          </div>
           {member && myCharacters.length > 0 && (
-            <div className="weekly-mine">
-              <h2 className="section-heading">내 캐릭터로 답하기</h2>
-              {myCharacters.map((c) => (
-                <MyAnswer key={c.slug} character={c} answer={answers.find((a) => a.character_slug === c.slug)} onChanged={reload} />
-              ))}
-            </div>
+            <MyAnswers characters={myCharacters} answers={answers} onChanged={reload} />
           )}
 
           <h2 className="section-heading">이번 주 답 {answers.length}개</h2>
@@ -104,12 +106,15 @@ export default function WeeklyQuestionPage() {
               const ch = characterBySlug(a.character_slug)
               if (!ch) console.warn('[금주의 질문] 없는 인물', a.character_slug)
               return (
-                <li key={a.id} className="weekly-answer" style={ch?.themeColor ? { '--weekly-color': ch.themeColor } : undefined}>
+                <li key={a.id} className="weekly-answer" style={colorStyle(ch)}>
+                  <div className="weekly-answer-head">
+                    <Avatar character={ch} />
+                    <span className="weekly-answer-who">
+                      {ch ? <Link to={`/characters/${a.character_slug}`}>{ch.name}</Link> : a.character_slug}
+                      <span className="weekly-answer-creator">{nameOf(a.user_id, a.nickname)}</span>
+                    </span>
+                  </div>
                   <p className="weekly-answer-body">{a.body}</p>
-                  <p className="weekly-answer-who">
-                    {ch ? <Link to={`/characters/${a.character_slug}`}>{ch.name}</Link> : a.character_slug}
-                    <span className="muted"> · {nameOf(a.user_id, a.nickname)}</span>
-                  </p>
                 </li>
               )
             })}
@@ -120,16 +125,98 @@ export default function WeeklyQuestionPage() {
   )
 }
 
-// 내 캐릭터 하나의 답 칸: 답이 없으면 쓰기, 있으면 보기·고치기·지우기
-function MyAnswer({ character, answer, onChanged }) {
-  const [open, setOpen] = useState(false)
+// 그 주 날짜: "12월 7일 – 12월 13일"
+function weekRange(weekStart) {
+  const start = new Date(`${weekStart}T00:00:00+09:00`)
+  if (Number.isNaN(start.getTime())) return ''
+  const end = new Date(start.getTime() + 6 * 86400000)
+  const f = (d) => d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' })
+  return `${f(start)} – ${f(end)}`
+}
+
+// 다음 질문까지 남은 때: 다음 월요일 0시(한국 시간)까지
+function untilNext(weekStart) {
+  const next = new Date(`${weekStart}T00:00:00+09:00`).getTime() + 7 * 86400000
+  const left = next - Date.now()
+  if (Number.isNaN(left)) return ''
+  if (left <= 0) return '곧 새 질문'
+  const days = Math.floor(left / 86400000)
+  return days >= 1 ? `새 질문까지 ${days}일` : `새 질문까지 ${Math.max(1, Math.ceil(left / 3600000))}시간`
+}
+
+const colorStyle = (ch) => {
+  const color = ch?.themeColor || colorForAffiliation(ch?.affiliation)?.colors.stroke
+  return color ? { '--weekly-color': color } : undefined
+}
+
+// 동그란 얼굴 그림(없으면 실루엣). 얼굴 자리를 가운데에 둔다.
+function Avatar({ character }) {
+  const art = character?.illustrationSmall || character?.illustration
+  return (
+    <span className={art ? 'weekly-avatar' : 'weekly-avatar is-placeholder'} aria-hidden="true">
+      <img src={imageSrc(art || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => art && centerOnFace(e.currentTarget, character.illustrationFace)} />
+    </span>
+  )
+}
+
+// 내 캐릭터로 답하기: 얼굴 동그라미를 한 줄로 늘어놓고, 고른 캐릭터 하나의 답 칸만 아래에 연다.
+// 답한 캐릭터는 테마색 테두리와 ✓가 붙는다.
+function MyAnswers({ characters, answers, onChanged }) {
+  const [selected, setSelected] = useState(null)
+  const answeredCount = characters.filter((c) => answers.some((a) => a.character_slug === c.slug)).length
+  const current = characters.find((c) => c.slug === selected) || null
+
+  return (
+    <div className="weekly-mine">
+      <div className="weekly-mine-head">
+        <h2 className="section-heading">내 캐릭터로 답하기</h2>
+        <span className="weekly-mine-count">답한 캐릭터 {answeredCount}/{characters.length}</span>
+      </div>
+      <div className="weekly-picks" role="listbox" aria-label="답할 캐릭터 고르기">
+        {characters.map((c) => {
+          const answered = answers.some((a) => a.character_slug === c.slug)
+          const cls = ['weekly-pick', answered && 'is-answered', selected === c.slug && 'is-selected'].filter(Boolean).join(' ')
+          return (
+            <button
+              key={c.slug}
+              type="button"
+              role="option"
+              aria-selected={selected === c.slug}
+              className={cls}
+              style={colorStyle(c)}
+              title={c.name}
+              onClick={() => setSelected((s) => (s === c.slug ? null : c.slug))}
+            >
+              <Avatar character={c} />
+              {answered && <span className="weekly-pick-check" aria-label="답함">✓</span>}
+              <span className="weekly-pick-name">{shortNameOf(c)}</span>
+            </button>
+          )
+        })}
+      </div>
+      {current && (
+        <MyAnswer
+          key={current.slug}
+          character={current}
+          answer={answers.find((a) => a.character_slug === current.slug)}
+          onChanged={onChanged}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+// 고른 캐릭터 하나의 답 칸: 답이 없으면 바로 쓰기, 있으면 보기·고치기·지우기
+function MyAnswer({ character, answer, onChanged, onClose }) {
+  const [editing, setEditing] = useState(!answer)
   const [body, setBody] = useState(answer?.body || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!open) setBody(answer?.body || '')
-  }, [answer, open])
+    if (!editing) setBody(answer?.body || '')
+  }, [answer, editing])
 
   async function save(e) {
     e.preventDefault()
@@ -143,7 +230,7 @@ function MyAnswer({ character, answer, onChanged }) {
       console.warn('[금주의 질문] 답을 저장하지 못했어요:', err)
       return setError(friendlyError(err))
     }
-    setOpen(false)
+    setEditing(false)
     onChanged?.()
   }
 
@@ -156,35 +243,40 @@ function MyAnswer({ character, answer, onChanged }) {
       console.warn('[금주의 질문] 답을 지우지 못했어요:', err)
       return setError(friendlyError(err))
     }
+    setEditing(true)
+    setBody('')
     onChanged?.()
   }
 
   return (
-    <div className="weekly-my">
+    <div className="weekly-my" style={colorStyle(character)}>
       <div className="weekly-my-head">
+        <Avatar character={character} />
         <strong>{character.name}</strong>
-        {!open && answer && <span className="weekly-my-preview">{answer.body}</span>}
-        {!open && (
-          <span className="weekly-my-actions">
-            <button type="button" className="button" onClick={() => setOpen(true)} disabled={busy}>{answer ? '고치기' : '✎ 답하기'}</button>
-            {answer && <button type="button" className="button" onClick={remove} disabled={busy}>지우기</button>}
-          </span>
-        )}
+        <button type="button" className="weekly-my-close" onClick={onClose} aria-label="닫기">✕</button>
       </div>
-      {open && (
+      {editing ? (
         <form className="mini-form" onSubmit={save}>
           <label className="field">
             <span>{character.name}의 답 <span className="muted">{body.trim().length}/{MAX_LENGTH}</span></span>
-            <textarea rows={3} maxLength={MAX_LENGTH} value={body} onChange={(e) => setBody(e.target.value)} />
+            <textarea rows={3} maxLength={MAX_LENGTH} value={body} autoFocus onChange={(e) => setBody(e.target.value)} />
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="form-actions">
             <button type="submit" className="button primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
-            <button type="button" className="button" onClick={() => setOpen(false)}>닫기</button>
+            {answer && <button type="button" className="button" onClick={() => setEditing(false)}>그만 고치기</button>}
           </div>
         </form>
+      ) : (
+        <>
+          <p className="weekly-answer-body">{answer?.body}</p>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="form-actions">
+            <button type="button" className="button" onClick={() => setEditing(true)} disabled={busy}>고치기</button>
+            <button type="button" className="button" onClick={remove} disabled={busy}>지우기</button>
+          </div>
+        </>
       )}
-      {!open && error && <p className="form-error" role="alert">{error}</p>}
     </div>
   )
 }
