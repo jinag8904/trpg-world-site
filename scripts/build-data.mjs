@@ -548,6 +548,11 @@ for (const n of factionGraph?.nodes || []) n.shape = 'faction'
 const CREATOR_ONLY_LINE = new RegExp(`^\\s*-\\s*(${[...EDITABLE_TOP, ...EDITABLE_FACTS].map((k) => k.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')}):`)
 // 프로필 탭 칸(소속·능력·외면·내면·연관 자료)도 창작자만 아는 것이라 질문으로 내지 않는다.
 const PROFILE_SECTIONS = ['소속', '능력', '외면', '내면', '연관 자료']
+// 관계·배경 이야기 칸이 통째로 비어 있는("- [미정]"만 있는) 것도 창작자가 편집 모드로 채운다(2026-12-09).
+// 칸 안의 일부만 [미정]인 줄(예: "누가 왜 죽였는지 [미정]")은 그대로 질문으로 낸다.
+const WHOLE_BLANK_CREATOR_SECTIONS = ['관계', '배경 이야기']
+// 관계 칸의 속마음 자리("속마음: …[미정]", "…를 어떻게 생각하는지 [미정]")도 창작자가 쓰는 혼잣말이라 질문으로 내지 않는다(2026-12-09).
+const INNER_THOUGHT_LINE = /^\s*-\s*(속마음:|.*어떻게 생각하는지 \[미정\]\s*$)/
 const blanks = characters
   .map((c) => {
     let heading = ''
@@ -559,6 +564,8 @@ const blanks = characters
       }
       if (!raw.includes('[미정]') || CREATOR_ONLY_LINE.test(raw) || PROFILE_SECTIONS.includes(heading)) continue
       const text = stripLinks(raw.replace(/^\s*-\s*/, '').trim())
+      if (text === '[미정]' && WHOLE_BLANK_CREATOR_SECTIONS.includes(heading)) continue
+      if (heading === '관계' && INNER_THOUGHT_LINE.test(raw)) continue
       lines.push(text === '[미정]' && heading ? `${heading} [미정]` : text)
     }
     return { slug: c.slug, name: c.name, items: [...new Set(lines)] }
