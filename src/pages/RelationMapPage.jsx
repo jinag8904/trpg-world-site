@@ -65,6 +65,7 @@ export default function RelationMapPage() {
           graph={graph}
           quietLabels
           mergePairs
+          tries={12}
           only={only}
           hint="사람을 누르면 그 관계만 선 이름과 함께 보입니다. 위의 선 색을 누르면 그 색 선만 보입니다."
         />

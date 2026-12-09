@@ -63,7 +63,7 @@ export default function AdminPage() {
   )
 }
 
-// 금주의 질문 목록: 질문을 더하고, 고치고, 순서를 바꾸고, 지운다. 위에서부터 차례로 한 주에 하나씩 나간다(끝나면 처음부터).
+// 금주의 질문 목록: 질문을 더하고, 고치고, 순서를 바꾸고, 지운다. 매주 아직 안 나온 질문 중 하나가 무작위로 나간다(다 나오면 가장 적게 나온 것 중에서, DB 함수 current_weekly_question).
 // 이번 주 질문은 그 주 월요일에 정해진다. 순서를 바꾸거나 지워도 이번 주 질문은 그대로이고, 이번 주 질문의 글을 고치면 이번 주 질문도 같이 고쳐진다(DB 트리거).
 function WeeklyQuestionsAdmin() {
   const [questions, setQuestions] = useState(null)
