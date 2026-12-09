@@ -38,6 +38,7 @@
 - 같은 날 같은 사람이 같은 인물을 고친 것은 한 줄로 묶는다. 묶인 편집이 모두 검증됐거나 제안이 반영됨이면 "반영됨", 아니면 "반영 전".
 - 맨 위의 마지막 배포 시각은 배포할 때 만든 데이터 시각이다.
 - 기간·처음 보이는 줄 수는 `src/data/settings.json`(`recentDays`, `recentInitialRows`).
+- 사이트 새 기능 소식은 `src/data/siteNews.json`에 배포할 때 한 줄씩 적는다(`date`, `text`). 작은 수정은 적지 않는다.
 
 ## 금주의 질문
 - `supabase/weekly_questions.sql`을 SQL Editor에서 실행해 둔다(2026-12-09 실행함).

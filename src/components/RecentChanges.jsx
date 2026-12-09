@@ -5,6 +5,7 @@ import { characterBySlug } from '../lib/world.js'
 import { EDITABLE_KEYS } from '../lib/characterEdits.jsx'
 import world from '../lib/world.js'
 import settings from '../data/settings.json'
+import siteNews from '../data/siteNews.json'
 
 // 홈의 "최근 바뀐 것": 최근 며칠 동안의 캐릭터 편집과 새 제안을 한 목록으로 보여 준다.
 // 편집은 저장하면 바로 나오고, 진이 검증함을 누르면 "반영됨"이 된다. 제안은 반영됨(accepted)이면 "반영됨".
@@ -17,6 +18,25 @@ function shortDate(iso) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return `${d.getMonth() + 1}/${d.getDate()}`
+}
+
+// 사이트 소식(src/data/siteNews.json): 새 기능을 배포할 때 Claude가 한 줄씩 적는다. 배포된 것이라 반영 표시는 없다.
+// date만 있는 소식은 그날 한국 시간 낮 12시로 두고 정렬한다.
+function newsRows(since) {
+  if (!Array.isArray(siteNews)) {
+    console.warn('[최근 바뀐 것] siteNews.json이 목록이 아닙니다')
+    return []
+  }
+  return siteNews
+    .map((n, i) => {
+      const at = /^\d{4}-\d{2}-\d{2}$/.test(n?.date || '') ? `${n.date}T03:00:00.000Z` : null
+      if (!at || !n?.text) {
+        console.warn('[최근 바뀐 것] 잘못된 소식 줄', n)
+        return null
+      }
+      return { key: `n-${i}`, at, who: '진', to: null, label: n.text, detail: '', applied: null }
+    })
+    .filter((r) => r && r.at >= since)
 }
 
 // 묶음 기준이 되는 날짜(보는 사람의 시간대)
@@ -99,7 +119,7 @@ export default function RecentChanges() {
         detail: '',
         applied: p.status === 'accepted',
       }))
-      setItems([...editRows, ...proposalRows].sort((a, b) => (a.at < b.at ? 1 : -1)))
+      setItems([...editRows, ...proposalRows, ...newsRows(since)].sort((a, b) => (a.at < b.at ? 1 : -1)))
     })
     return () => {
       alive = false
@@ -126,7 +146,7 @@ export default function RecentChanges() {
                 <span className="recent-who">{it.who}</span>
                 <span className="recent-label">{it.label}</span>
                 {it.detail && <span className="recent-detail">{it.detail}</span>}
-                <span className={`recent-state${it.applied ? ' is-applied' : ''}`}>{it.applied ? '반영됨' : '반영 전'}</span>
+                {it.applied !== null && <span className={`recent-state${it.applied ? ' is-applied' : ''}`}>{it.applied ? '반영됨' : '반영 전'}</span>}
               </>
             )
             return (
