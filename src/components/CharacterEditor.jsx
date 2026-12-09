@@ -251,7 +251,7 @@ export function useCharacterEditForm({ character, values, base, onSaved }) {
     if (ok) resetForms(next)
   }
 
-  return { slug: character.slug, artRef, form, setField, rel, setRow, addRow, removeRow, moveRel, setOther, addOther, removeOther, songs, setSong, moveSong, addSong, removeSong, busy, error, msg, save, restore, restoreFile, resetForms }
+  return { slug: character?.slug, artRef, form, setField, rel, setRow, addRow, removeRow, moveRel, setOther, addOther, removeOther, songs, setSong, moveSong, addSong, removeSong, busy, error, msg, save, restore, restoreFile, resetForms }
 }
 
 // 페이지 맨 위: 한 줄짜리 13칸 + 테마곡 + 일러스트 + 수정 기록

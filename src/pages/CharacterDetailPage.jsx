@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation, shortNameOf, imageSrc, centerOnFace } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
 import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
@@ -152,6 +153,8 @@ export default function CharacterDetailPage() {
               ✎ 편집
             </button>
           )}
+          {/* 이전·다음 인물: 휴대폰은 여기 한 줄, 그보다 넓으면 양쪽 화살표 */}
+          <CharacterPager slug={slug} allCharacters={allCharacters} editing={editing} />
         </div>
       </header>
 
@@ -256,6 +259,59 @@ export default function CharacterDetailPage() {
       <OrphanThreads known={(character.sections || []).map((s) => s.title)} />
     </section>
     </ThreadProvider>
+  )
+}
+
+// 이전·다음 인물로 넘어가기. 순서는 인물 목록 '전체' 탭과 같다(카드 이름 가나다순, 같으면 풀네임). 끝에서는 처음으로 돌아간다.
+// 휴대폰보다 넓은 화면: 화면 양쪽 가운데에 얇은 화살표(마우스를 올리면 갈 인물의 얼굴·이름이 나온다).
+// 휴대폰(640px 이하): 인적사항·편집 버튼 아래 '‹ 이전 · 다음 ›' 줄. 컴퓨터에서는 ← → 키로도 넘어간다(글 입력 중·편집 중에는 아님).
+// 양쪽 화살표는 body에 그린다(페이지가 나타나는 움직임(transform) 동안 화면에 고정되지 않는 것을 막으려고).
+const pathOf = (c) => `/characters/${c.slug}`
+
+function CharacterPager({ slug, allCharacters, editing }) {
+  const navigate = useNavigate()
+  const { prev, next } = useMemo(() => {
+    const list = allCharacters
+      .filter((c) => world.files[`characters/${c.slug}.md`])
+      .sort((a, b) => shortNameOf(a).localeCompare(shortNameOf(b), 'ko') || a.name.localeCompare(b.name, 'ko'))
+    const i = list.findIndex((c) => c.slug === slug)
+    if (i < 0 || list.length < 2) return {}
+    return { prev: list[(i - 1 + list.length) % list.length], next: list[(i + 1) % list.length] }
+  }, [allCharacters, slug])
+
+  useEffect(() => {
+    if (!prev || editing) return
+    const onKey = (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const t = e.target
+      if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      if (e.key === 'ArrowLeft') navigate(pathOf(prev))
+      else if (e.key === 'ArrowRight') navigate(pathOf(next))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [prev, next, editing, navigate])
+
+  if (!prev) return null
+  const side = (c, dir) => (
+    <Link to={pathOf(c)} className={`char-pager-side ${dir}`} aria-label={`${dir === 'prev' ? '이전' : '다음'} 인물: ${c.name}`}>
+      <span className="char-pager-arrow" aria-hidden="true">{dir === 'prev' ? '‹' : '›'}</span>
+      <span className="char-pager-peek" aria-hidden="true">
+        <span className={c.illustration ? 'char-pager-face' : 'char-pager-face is-placeholder'}>
+          <img src={imageSrc(c.illustrationSmall || c.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => c.illustration && centerOnFace(e.currentTarget, c.illustrationFace)} />
+        </span>
+        <span className="char-pager-name">{shortNameOf(c)}</span>
+      </span>
+    </Link>
+  )
+  return (
+    <>
+      {createPortal(<nav className="char-pager" aria-label="다른 인물로 넘어가기">{side(prev, 'prev')}{side(next, 'next')}</nav>, document.body)}
+      <nav className="char-pager-row" aria-label="다른 인물로 넘어가기">
+        <Link to={pathOf(prev)}><span aria-hidden="true">‹</span> {shortNameOf(prev)}</Link>
+        <Link to={pathOf(next)}>{shortNameOf(next)} <span aria-hidden="true">›</span></Link>
+      </nav>
+    </>
   )
 }
 

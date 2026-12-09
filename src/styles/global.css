@@ -1753,3 +1753,54 @@ a.recent-row:hover .recent-label { color: var(--accent); }
 .song-dock.mini .theme-song-volume input { accent-color: var(--hero, var(--accent)); }
 .song-dock.mini .theme-song-speaker { width: 18px; height: 18px; }
 @media (max-width: 640px) { .song-dock.mini { right: 10px; bottom: 10px; width: 220px; } }
+
+/* 이전·다음 인물로 넘어가기: 휴대폰보다 넓으면 양쪽 가운데의 얇은 화살표, 휴대폰은 인적사항·편집 버튼 아래 줄 */
+.char-pager { display: none; }
+/* 탭과 헷갈리지 않게 흐린 작은 글씨 한 줄로 두고, 아래 탭과 여백을 띄운다 */
+.char-pager-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  margin-bottom: 8px;
+  font-size: 13px; font-weight: 600;
+}
+.char-pager-row a { color: var(--muted); text-decoration: none; padding: 4px 2px; }
+.char-pager-row a:hover { color: var(--fg); }
+@media (min-width: 641px) {
+  .char-pager-row { display: none; }
+  .char-pager { display: block; }
+  .char-pager-side {
+    position: fixed; top: 50%; z-index: 15;
+    transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    width: 64px; padding: 12px 0;
+    color: var(--muted); text-decoration: none;
+  }
+  .char-pager-side.prev { left: max(8px, calc((100vw - 1120px) / 2 - 76px)); }
+  .char-pager-side.next { right: max(8px, calc((100vw - 1120px) / 2 - 76px)); }
+  .char-pager-arrow { font-size: 44px; line-height: 1; font-weight: 300; opacity: 0.45; transition: opacity 0.15s ease, transform 0.15s ease; }
+  .char-pager-side:hover .char-pager-arrow, .char-pager-side:focus-visible .char-pager-arrow { opacity: 1; color: var(--fg); }
+  .char-pager-side.prev:hover .char-pager-arrow { transform: translateX(-3px); }
+  .char-pager-side.next:hover .char-pager-arrow { transform: translateX(3px); }
+  /* 갈 인물 미리 보기: 평소엔 숨기고(크기는 남겨 둬서 얼굴 맞춤이 된다) 마우스를 올리면 나타난다 */
+  /* 화살표가 화면 세로 가운데에 오도록 미리 보기는 화살표 아래에 띄운다 */
+  .char-pager-peek {
+    position: absolute; top: 100%; left: 50%; translate: -50% 0;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    opacity: 0; visibility: hidden; transform: translateY(-4px);
+    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+  }
+  .char-pager-side:hover .char-pager-peek, .char-pager-side:focus-visible .char-pager-peek { opacity: 1; visibility: visible; transform: none; }
+  .char-pager-face { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--surface-2); box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--line); }
+  .char-pager-face img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+  .char-pager-face.is-placeholder img { opacity: 0.55; }
+  .char-pager-name { font-size: 12px; font-weight: 600; color: var(--fg); max-width: 64px; text-align: center; word-break: keep-all; }
+}
+/* 중간 화면: 양옆 빈자리가 없어 본문 가장자리에 겹친다. 작게 두고, 그림 위에서도 보이게 바탕색 그림자를 깐다.
+   미리 보기는 화면 밖으로 나가지 않게 화살표 쪽 가장자리에 맞춘다. */
+@media (min-width: 641px) and (max-width: 1259px) {
+  .char-pager-side { width: 36px; padding: 8px 0; }
+  .char-pager-arrow { font-size: 34px; text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg); }
+  .char-pager-side.prev .char-pager-peek { left: 0; translate: none; align-items: flex-start; }
+  .char-pager-side.next .char-pager-peek { left: auto; right: 0; translate: none; align-items: flex-end; }
+  .char-pager-name { text-shadow: 0 0 4px var(--bg); }
+}
+@media (prefers-reduced-motion: reduce) { .char-pager-arrow, .char-pager-peek { transition: none; } }
