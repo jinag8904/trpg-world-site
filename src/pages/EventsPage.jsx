@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation, resolveLink } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
@@ -57,6 +58,8 @@ function splitBody(md) {
   return { source: clean(source), what: clean(what), rest }
 }
 
+// 사건 연표: 가로 한 줄에 번호와 제목만 놓고, 누르면 아래에 그 사건의 자세한 설명이 열린다.
+// 순서 밖의 사건은 그 아래 따로 한 줄. 주소에 ?s=사건 이름이 있으면 그 사건을 열어 둔다.
 export default function EventsPage() {
   const [params] = useSearchParams()
   const target = params.get('s')
@@ -65,6 +68,16 @@ export default function EventsPage() {
   const byTitle = Object.fromEntries(world.events.map((e) => [e.title, e]))
   const ordered = new Set(steps.map((s) => s.title))
   const others = world.events.filter((e) => !ORDER_TITLE(e.title) && !ordered.has(e.title))
+  const known = new Set([...steps.map((s) => s.title), ...others.map((e) => e.title)])
+  const [selected, setSelected] = useState(target && known.has(target) ? target : null)
+
+  useEffect(() => {
+    if (target && known.has(target)) setSelected(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target])
+
+  const toggle = (title) => setSelected((cur) => (cur === title ? null : title))
+  const step = steps.find((s) => s.title === selected)
 
   return (
     <ThreadProvider pageFile={FILE}>
@@ -80,24 +93,33 @@ export default function EventsPage() {
             </div>
           )}
         </header>
-        <ol className="ev-line">
+        <ol className="ev-track">
           {steps.map((s) => (
-            <EventCard key={s.n} number={s.n} title={s.title} note={s.note} place={s.place} event={byTitle[s.title]} open={target === s.title} />
+            <TrackNode key={s.n} label={String(s.n).padStart(2, '0')} title={s.title} active={selected === s.title} onClick={() => toggle(s.title)} />
           ))}
         </ol>
+        {others.length > 0 && (
+          <>
+            <h3 className="ev-track-label">순서 밖의 사건</h3>
+            <ul className="ev-track loose">
+              {others.map((e) => (
+                <TrackNode key={e.title} label="◆" title={e.title} active={selected === e.title} onClick={() => toggle(e.title)} />
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
-      {others.length > 0 && (
-        <section className="ev-section">
-          <header className="ev-section-head">
-            <h2 className="section-heading">순서 밖의 사건</h2>
-          </header>
-          <ul className="ev-line loose">
-            {others.map((e) => (
-              <EventCard key={e.title} title={e.title} event={e} open={target === e.title} />
-            ))}
-          </ul>
-        </section>
+      {selected && (
+        <EventCard
+          key={selected}
+          number={step?.n}
+          title={selected}
+          note={step?.note}
+          place={step?.place}
+          event={byTitle[selected]}
+          onClose={() => setSelected(null)}
+        />
       )}
       <OrphanThreads known={world.events.map((e) => e.title)} />
     </section>
@@ -105,16 +127,28 @@ export default function EventsPage() {
   )
 }
 
-function EventCard({ number, title, note, place, event, open }) {
+// 연표의 점 하나: 번호(순서 밖은 ◆), 점, 제목
+function TrackNode({ label, title, active, onClick }) {
+  return (
+    <li className="ev-node-wrap" id={`s-${title}`}>
+      <button type="button" className={active ? 'ev-node active' : 'ev-node'} aria-pressed={active} onClick={onClick}>
+        <span className="ev-node-n">{label}</span>
+        <span className="ev-node-dot" aria-hidden="true" />
+        <span className="ev-node-title">{title}</span>
+      </button>
+    </li>
+  )
+}
+
+function EventCard({ number, title, note, place, event, onClose }) {
   const { source, what, rest } = splitBody(event?.markdown)
   const cast = castOf(event?.markdown)
   const placeLink = place ? resolveLink(FILE, place.href) : null
   return (
-    <li className={number ? 'ev-item' : 'ev-item loose'} id={`s-${title}`}>
-      <span className="ev-dot" aria-hidden="true">{number ? String(number).padStart(2, '0') : '◆'}</span>
-      <article className="ev-card threaded" data-thread-section={title}>
+    <article className="ev-card ev-detail threaded" data-thread-section={title}>
         <header className="ev-card-head">
-          <h3 className="ev-title">{title}</h3>
+          <h3 className="ev-title"><span className="ev-detail-n">{number ? String(number).padStart(2, '0') : '◆'}</span>{title}</h3>
+          <button type="button" className="ev-detail-close" onClick={onClose} aria-label="닫기">✕</button>
           <SectionThread sectionTitle={title} targetLabel={`사건 · ${title}`} />
           {source && <span className="ev-source">{stripLinks(source).replace(/\[미정\]/g, '미정').replace(/\[(확정|후보|제안|보류)\]/g, '').trim()}</span>}
         </header>
@@ -127,21 +161,43 @@ function EventCard({ number, title, note, place, event, open }) {
               const style = colors ? { '--f-fill': colors.fill, '--f-stroke': colors.stroke, '--f-text': colors.text } : undefined
               return (
                 <li key={c.slug}>
-                  <Link className={colors ? 'ev-chip has-color' : 'ev-chip'} style={style} to={`/characters/${c.slug}`}>{c.name}</Link>
+                  <Link className="ev-chip" style={style} to={`/characters/${c.slug}`}>{c.name}</Link>
                 </li>
               )
             })}
           </ul>
         )}
         {placeLink?.to && <Link className="ev-place" to={placeLink.to}>{place.label} 보기</Link>}
-        {rest && (
-          <details className="ev-more" open={open}>
-            <summary>자세히</summary>
-            <Markdown sourceFile={FILE}>{rest}</Markdown>
-          </details>
-        )}
+        {rest && <EventDetails markdown={rest} />}
         {!event && !placeLink && <p className="muted ev-empty">아직 이 사건의 내용이 적혀 있지 않습니다.</p>}
-      </article>
-    </li>
+    </article>
+  )
+}
+
+// 자세한 내용: 맨 위 줄마다 한 칸. "이름: 내용" 줄은 왼쪽에 이름을 작게 두고, 그냥 문장은 칸 전체에.
+// 들여 쓴 아래 줄은 그 칸 안에 가는 세로줄과 함께 붙인다.
+const LABEL_LINE = /^([^:[\]()]{1,24}):(?:\s+(.*))?$/
+function EventDetails({ markdown }) {
+  const items = []
+  for (const line of markdown.split('\n')) {
+    if (/^- /.test(line)) items.push({ head: line.slice(2), children: [] })
+    else if (items.length && /^\s+\S/.test(line)) items[items.length - 1].children.push(line.replace(/^ {2}/, ''))
+    else if (line.trim()) items.push({ head: line.trim(), children: [] })
+  }
+  return (
+    <div className="ev-rest">
+      {items.map((it, i) => {
+        const m = LABEL_LINE.exec(it.head)
+        return (
+          <div key={i} className={m ? 'ev-row' : 'ev-row plain'}>
+            {m && <span className="ev-row-label">{m[1]}</span>}
+            <div className="ev-row-body">
+              {(m ? m[2] : it.head) && <Markdown sourceFile={FILE} className="inline">{m ? m[2] : it.head}</Markdown>}
+              {it.children.length > 0 && <Markdown sourceFile={FILE} className="ev-row-sub">{it.children.join('\n')}</Markdown>}
+            </div>
+          </div>
+        )
+      })}
+    </div>
   )
 }
