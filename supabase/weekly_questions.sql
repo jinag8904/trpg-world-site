@@ -147,6 +147,23 @@ begin
 end;
 $$;
 
+-- 목록에서 질문 글을 고치면, 그 질문이 이번 주 질문일 때 이번 주 질문 글도 같이 고친다(지난 주 것은 그대로).
+create or replace function private.sync_current_weekly_round()
+returns trigger language plpgsql security definer set search_path = public
+as $$
+begin
+  if new.body is distinct from old.body then
+    update public.weekly_rounds set question_body = new.body
+    where question_id = new.id and week_start = public.current_week_start();
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.sync_current_weekly_round() from public;
+drop trigger if exists weekly_questions_sync_round on public.weekly_questions;
+create trigger weekly_questions_sync_round after update of body on public.weekly_questions
+  for each row execute function private.sync_current_weekly_round();
+
 revoke all on function public.current_weekly_question() from public;
 revoke all on function public.save_weekly_answer(text, text) from public, anon;
 revoke all on function public.delete_weekly_answer(text) from public, anon;
