@@ -68,14 +68,16 @@ export default function AdminPage() {
 function WeeklyQuestionsAdmin() {
   const [questions, setQuestions] = useState(null)
   const [current, setCurrent] = useState(null)
+  const [pastWeeks, setPastWeeks] = useState({})
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    const [q, r] = await Promise.all([
+    const [q, r, past] = await Promise.all([
       supabase.from('weekly_questions').select('*').order('sort_order').order('created_at').order('id'),
       supabase.rpc('current_weekly_question'),
+      supabase.from('weekly_rounds').select('week_start, question_id').order('week_start', { ascending: false }),
     ])
     if (q.error) {
       console.warn('[관리] 금주의 질문 목록을 불러오지 못했어요:', q.error)
@@ -84,8 +86,17 @@ function WeeklyQuestionsAdmin() {
       return
     }
     if (r.error) console.warn('[관리] 이번 주 질문을 불러오지 못했어요:', r.error)
+    if (past.error) console.warn('[관리] 지난 주 질문 기록을 불러오지 못했어요:', past.error)
+    const cur = (Array.isArray(r.data) ? r.data[0] : r.data) || null
+    // 질문마다 이미 나간 주(이번 주 빼고, 최신 주가 앞)
+    const weeks = {}
+    for (const row of past.data || []) {
+      if (!row.question_id || row.week_start === cur?.week_start) continue
+      ;(weeks[row.question_id] ||= []).push(row.week_start)
+    }
     setQuestions(q.data || [])
-    setCurrent((Array.isArray(r.data) ? r.data[0] : r.data) || null)
+    setCurrent(cur)
+    setPastWeeks(weeks)
   }, [])
 
   useEffect(() => {
@@ -135,7 +146,7 @@ function WeeklyQuestionsAdmin() {
 
   return (
     <div className="weekly-admin">
-      <p className="muted">위에서부터 차례로 매주 월요일 0시에 하나씩 나갑니다. 끝까지 가면 처음 질문부터 다시 나갑니다.</p>
+      <p className="muted">매주 월요일 0시(한국 시간)에 아직 안 나온 질문 중 하나가 무작위로 나갑니다. 다 한 번씩 나오면 가장 적게 나온 질문 중에서 다시 고르고, 바로 지난주 질문은 피합니다. 목록 순서는 나가는 순서와 상관없습니다.</p>
       {current && <p>이번 주 질문: <strong>{current.question_body}</strong></p>}
       {error && <p className="form-error" role="alert">{error}</p>}
       {questions === null && <p className="muted">불러오는 중…</p>}
@@ -147,6 +158,7 @@ function WeeklyQuestionsAdmin() {
               key={q.id}
               question={q}
               isCurrent={current?.question_id === q.id}
+              pastWeeks={pastWeeks[q.id] || []}
               busy={busy}
               onUp={i > 0 ? () => move(i, -1) : null}
               onDown={i < questions.length - 1 ? () => move(i, 1) : null}
@@ -169,7 +181,13 @@ function WeeklyQuestionsAdmin() {
   )
 }
 
-function WeeklyQuestionRow({ question, isCurrent, busy, onUp, onDown, onSave, onDelete }) {
+// '2026-12-01' → '12월 1일 주'
+function weekLabel(weekStart) {
+  const [, m, d] = String(weekStart).split('-').map(Number)
+  return m && d ? `${m}월 ${d}일 주` : String(weekStart)
+}
+
+function WeeklyQuestionRow({ question, isCurrent, pastWeeks, busy, onUp, onDown, onSave, onDelete }) {
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(question.body)
 
@@ -191,7 +209,13 @@ function WeeklyQuestionRow({ question, isCurrent, busy, onUp, onDown, onSave, on
         </form>
       ) : (
         <div className="weekly-admin-line">
-          <span className="weekly-admin-body">{question.body}{isCurrent && <span className="weekly-admin-current"> · 이번 주</span>}</span>
+          <span className="weekly-admin-body">{question.body}{isCurrent && <span className="weekly-admin-current"> · 이번 주</span>}
+            {pastWeeks.length > 0 && (
+              <span className="weekly-admin-past" title={pastWeeks.map(weekLabel).join(', ')}>
+                {' '}· {weekLabel(pastWeeks[0])}에 나감{pastWeeks.length > 1 ? ` (모두 ${pastWeeks.length}번)` : ''}
+              </span>
+            )}
+          </span>
           <span className="weekly-admin-actions">
             <button type="button" className="button" disabled={busy || !onUp} onClick={onUp} aria-label="위로">↑</button>
             <button type="button" className="button" disabled={busy || !onDown} onClick={onDown} aria-label="아래로">↓</button>

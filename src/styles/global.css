@@ -1571,6 +1571,8 @@ a.uq-target:hover { color: var(--accent); border-color: var(--accent); }
 .recent-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .recent-title { font-size: 18px; margin: 0; color: var(--strong); }
 .recent-deploy { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.recent-go { font-size: 13px; color: var(--muted); text-decoration: none; }
+.recent-go:hover { color: var(--accent); }
 .recent-list { list-style: none; margin: 0; padding: 0; }
 .recent-row { display: flex; align-items: baseline; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none; font-size: 14px; }
 a.recent-row:hover .recent-label { color: var(--accent); }
@@ -1597,6 +1599,7 @@ a.recent-row:hover .recent-label { color: var(--accent); }
 .weekly-admin-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .weekly-admin-body { flex: 1; min-width: 0; }
 .weekly-admin-current { color: var(--accent); font-size: 13px; font-weight: 700; }
+.weekly-admin-past { color: var(--muted); font-size: 13px; }
 .weekly-admin-actions { display: flex; gap: 4px; }
 
 /* 금주의 질문 페이지 */

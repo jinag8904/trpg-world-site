@@ -176,6 +176,10 @@ function EventFields({ values, dotKeys }) {
               {empty ? <span className="ev-row-empty">비어 있음</span>
                 : key === '관련 인물' ? <CastChips text={f.head} />
                 : key === '사명' && /시노비가미/.test(values['출처'] || '') && splitMissions(values[key]).people.length > 0 ? <MissionCards value={values[key]} />
+                // 요약: 줄을 바꿔도 들여 쓰지 않고 같은 높이로 한 줄씩
+                : key === '요약' ? [f.head, ...f.children.map((l) => l.replace(/^\s*-\s+/, ''))].filter(Boolean).map((l, i) => (
+                  <Markdown key={i} sourceFile={FILE} className="inline">{l}</Markdown>
+                ))
                 : (
                   <>
                     {f.head && <Markdown sourceFile={FILE} className="inline">{f.head}</Markdown>}
