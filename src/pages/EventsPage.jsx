@@ -7,7 +7,7 @@ import EventEditor from '../components/EventEditor.jsx'
 import { EditDot } from '../components/CharacterEditor.jsx'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
-import { EVENT_FIELDS, fieldLabel, useEventEdits, editedEvent, splitValue } from '../lib/eventEdits.js'
+import { EVENT_FIELDS, fieldLabel, useEventEdits, editedEvent, splitValue, splitMissions } from '../lib/eventEdits.js'
 
 const FILE = 'timeline.md'
 const stripLinks = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -175,6 +175,7 @@ function EventFields({ values, dotKeys }) {
             <div className="ev-row-body">
               {empty ? <span className="ev-row-empty">비어 있음</span>
                 : key === '관련 인물' ? <CastChips text={f.head} />
+                : key === '사명' && /시노비가미/.test(values['출처'] || '') && splitMissions(values[key]).people.length > 0 ? <MissionCards value={values[key]} />
                 : (
                   <>
                     {f.head && <Markdown sourceFile={FILE} className="inline">{f.head}</Markdown>}
@@ -186,6 +187,59 @@ function EventFields({ values, dotKeys }) {
         )
       })}
     </div>
+  )
+}
+
+// 시노비가미 사명: 인물마다 카드 하나. 앞면은 공개 사명, 비밀 사명이 있으면 눌러서 뒤집어 본다.
+function MissionCards({ value }) {
+  const { head, free, people } = splitMissions(value)
+  return (
+    <>
+      {head && <Markdown sourceFile={FILE} className="inline">{head}</Markdown>}
+      {free.length > 0 && <Markdown sourceFile={FILE} className="ev-row-sub">{free.join('\n')}</Markdown>}
+      <ul className="ev-missions">
+        {people.map((p) => <MissionCard key={p.name} person={p} />)}
+      </ul>
+    </>
+  )
+}
+
+function MissionCard({ person }) {
+  const [flipped, setFlipped] = useState(false)
+  const m = /^\[[^\]]+\]\(characters\/([^)#]+)\.md/.exec(person.label)
+  const c = m && characterBySlug(m[1])
+  const colors = c && colorForAffiliation(c.affiliation)?.colors
+  const style = colors ? { '--f-fill': colors.fill, '--f-stroke': colors.stroke } : undefined
+  const canFlip = Boolean(person.secret)
+  const flip = (e) => {
+    if (!canFlip || e.target.closest('a')) return
+    setFlipped((v) => !v)
+  }
+  const onKey = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      flip(e)
+    }
+  }
+  const name = c ? <Link to={`/characters/${c.slug}`}>{c.name}</Link> : person.name
+  const flipProps = canFlip ? { role: 'button', tabIndex: 0, 'aria-pressed': flipped, 'aria-label': `${person.name} 사명 카드 뒤집기`, onClick: flip, onKeyDown: onKey } : {}
+  return (
+    <li className={`ev-mission${canFlip ? ' can-flip' : ''}${flipped ? ' flipped' : ''}${colors ? ' has-color' : ''}`} style={style} {...flipProps}>
+      <div className="ev-mission-inner">
+        <div className="ev-mission-face ev-mission-front" aria-hidden={flipped}>
+          <span className="ev-mission-name">{name}</span>
+          <span className="ev-mission-kind">공개 사명</span>
+          {person.text ? <Markdown sourceFile={FILE} className="inline">{person.text}</Markdown> : <span className="ev-row-empty">비어 있음</span>}
+        </div>
+        {canFlip && (
+          <div className="ev-mission-face ev-mission-back" aria-hidden={!flipped}>
+            <span className="ev-mission-name">{name}</span>
+            <span className="ev-mission-kind">비밀 사명</span>
+            <Markdown sourceFile={FILE} className="inline">{person.secret}</Markdown>
+          </div>
+        )}
+      </div>
+    </li>
   )
 }
 

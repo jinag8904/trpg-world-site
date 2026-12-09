@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { supabase, friendlyError } from '../lib/supabase.js'
 import world, { characterBySlug } from '../lib/world.js'
-import { EVENT_FIELDS, fieldLabel, splitValue } from '../lib/eventEdits.js'
+import { EVENT_FIELDS, fieldLabel, splitValue, splitMissions } from '../lib/eventEdits.js'
 import CharacterPicker from './CharacterPicker.jsx'
 
 // 사건 편집 (진만): 서식을 몰라도 쓸 수 있게 칸마다 알맞은 입력을 보여 주고,
 // 저장할 때 timeline.md에 그대로 옮겨 적을 수 있는 모양(파일 모양 글)으로 바꾼다.
 // - 글 칸: 줄마다 한 줄. 첫 줄이 칸의 첫 문장, 다음 줄부터는 아래 줄. 줄 앞에 띄어쓰기 두 칸을 넣으면 한 단계 더 안쪽.
 // - 관련 인물: 인물 고르기 + 이름 직접 더하기(NPC)
-// - 사명: 관련 인물마다 한 칸
+// - 사명: 관련 인물마다 한 칸 (시노비가미면 공개 사명 칸 + 비밀 사명 칸)
 // - 전개: 글 칸 + 사이클 칸(출처가 시노비가미일 때)
 
 const TEXT_KEYS = ['출처', '요약', '장소', '도입', '결말']
@@ -62,18 +62,11 @@ function toForm(values) {
     const c = m && characterBySlug(m[2])
     return c ? { name: c.name, slug: c.slug } : { name: stripLinks(t), slug: null }
   })
-  // 사명: 첫 줄과 이름 없는 줄은 '전체', "- 이름: 사명" 줄은 그 인물 칸
-  const mission = splitValue(values['사명'])
-  const missions = {}
-  const free = []
-  for (const l of mission.children) {
-    const m = /^- ([^:]+):\s*(.*)$/.exec(l)
-    const name = m && stripLinks(m[1]).trim()
-    if (m && name.length <= 30) missions[name] = stripLinks(m[2])
-    else free.push(l)
-  }
-  form.missionAll = toText(mission.head, free)
-  form.missions = missions
+  // 사명: 첫 줄과 이름 없는 줄은 '전체', "- 이름: 사명" 줄은 그 인물 칸, 그 아래 "  - 비밀: …"은 그 인물의 비밀 사명 칸
+  const mission = splitMissions(values['사명'])
+  form.missionAll = toText(mission.head, mission.free)
+  form.missions = Object.fromEntries(mission.people.map((p) => [p.name, stripLinks(p.text)]))
+  form.secrets = Object.fromEntries(mission.people.filter((p) => p.secret).map((p) => [p.name, stripLinks(p.secret)]))
   // 전개: "- 사이클 N: …"과 그 아래 줄은 사이클 칸, 나머지는 글 칸
   const dev = splitValue(values['전개'])
   const cycles = []
@@ -101,9 +94,14 @@ function toValues(form, values) {
   for (const k of TEXT_KEYS) out[k] = restoreLinks(join(fromText(form[k])), linksOf(values[k]))
   out['관련 인물'] = form.cast.map((c) => (c.slug ? `[${c.name}](characters/${c.slug}.md)` : c.name)).join(', ')
   const all = fromText(form.missionAll)
+  const oneLine = (t) => String(t || '').replace(/\s*\n\s*/g, ' ').trim()
   const missionLines = missionPeople(form)
-    .filter((p) => (form.missions[p.name] || '').trim())
-    .map((p) => `- ${p.slug ? `[${p.name}](characters/${p.slug}.md)` : p.name}: ${form.missions[p.name].replace(/\s*\n\s*/g, ' ').trim()}`)
+    .filter((p) => oneLine(form.missions[p.name]) || oneLine(form.secrets[p.name]))
+    .flatMap((p) => {
+      const line = `- ${p.slug ? `[${p.name}](characters/${p.slug}.md)` : p.name}: ${oneLine(form.missions[p.name])}`.trimEnd()
+      const secret = oneLine(form.secrets[p.name])
+      return secret ? [line, `  - 비밀: ${secret}`] : [line]
+    })
   out['사명'] = restoreLinks(join({ head: all.head, children: [...all.children, ...missionLines] }), linksOf(values['사명']))
   const dev = fromText(form.dev)
   const cycleLines = form.cycles.flatMap((t, i) => {
@@ -117,8 +115,9 @@ function toValues(form, values) {
 // 사명 칸을 보여 줄 사람: 관련 인물 + 관련 인물에서 빠졌지만 사명이 적혀 있는 사람
 function missionPeople(form) {
   const people = [...form.cast]
-  for (const name of Object.keys(form.missions)) {
-    if (!people.some((p) => p.name === name) && form.missions[name].trim()) people.push({ name, slug: null, missing: true })
+  for (const name of new Set([...Object.keys(form.missions), ...Object.keys(form.secrets)])) {
+    const written = (form.missions[name] || '').trim() || (form.secrets[name] || '').trim()
+    if (!people.some((p) => p.name === name) && written) people.push({ name, slug: null, missing: true })
   }
   return people
 }
@@ -217,7 +216,10 @@ export default function EventEditor({ title, values, onCancel, onSaved }) {
           {missionPeople(form).map((p) => (
             <label key={p.name} className="ev-edit-sub">
               <span>{p.name}{p.missing && <small> (관련 인물에 없음)</small>}</span>
-              <textarea rows={rowsFor(form.missions[p.name])} value={form.missions[p.name] || ''} placeholder={`이 인물의 ${missionLabel}`} onChange={(e) => set({ missions: { ...form.missions, [p.name]: e.target.value } })} />
+              <span className="ev-edit-mission">
+                <textarea rows={rowsFor(form.missions[p.name])} value={form.missions[p.name] || ''} placeholder={isShinobigami ? '공개 사명' : `이 인물의 ${missionLabel}`} onChange={(e) => set({ missions: { ...form.missions, [p.name]: e.target.value } })} />
+                {isShinobigami && <textarea className="ev-edit-secret" rows={rowsFor(form.secrets[p.name])} value={form.secrets[p.name] || ''} placeholder="비밀 사명 (없으면 비워 두기)" aria-label={`${p.name} 비밀 사명`} onChange={(e) => set({ secrets: { ...form.secrets, [p.name]: e.target.value } })} />}
+              </span>
             </label>
           ))}
           {form.cast.length === 0 && <span className="ev-row-empty">관련 인물을 더하면 인물마다 {missionLabel} 칸이 생깁니다.</span>}
@@ -229,7 +231,7 @@ export default function EventEditor({ title, values, onCancel, onSaved }) {
       <div className="ev-row ev-edit-row">
         <span className="ev-row-label">전개</span>
         <div className="ev-row-body ev-edit-stack">
-          <textarea rows={rowsFor(form.dev)} value={form.dev} placeholder={isShinobigami ? '사이클 밖의 전개 (없으면 비워 두기)' : '어떻게 흘러갔나'} aria-label="전개" onChange={(e) => set({ dev: e.target.value })} />
+          <textarea rows={rowsFor(form.dev)} value={form.dev} placeholder={isShinobigami ? '전체 요약 (없으면 비워 두기)' : '어떻게 흘러갔나'} aria-label="전개" onChange={(e) => set({ dev: e.target.value })} />
           {form.cycles.map((t, i) => (
             <label key={i} className="ev-edit-sub">
               <span>사이클 {i + 1}</span>

@@ -27,9 +27,41 @@ export function fieldsOf(markdown) {
 }
 
 // 칸 값 → { head: 첫 줄, children: 아래 줄들 }
+// 칸 값은 앞뒤 빈칸을 잘라 저장하므로, 첫 줄이 비어 있던 칸은 첫 아래 줄("- …")이 맨 앞에 온다. 그 줄은 첫 줄이 아니라 아래 줄로 본다.
 export function splitValue(value) {
-  const [head = '', ...children] = String(value || '').split('\n')
+  const lines = String(value || '').split('\n')
+  if (/^- /.test(lines[0])) lines.unshift('')
+  const [head = '', ...children] = lines
   return { head: head.trim(), children: children.filter((l) => l.trim()) }
+}
+
+// 사명 칸 값 → { head, free, people }
+// "- 이름: 사명" 줄은 그 인물의 (공개) 사명, 바로 아래 "  - 비밀: …" 줄은 그 인물의 비밀 사명.
+// 나머지 줄(이름 없는 줄, 인물 줄 아래 다른 줄)은 free에 그대로 둔다.
+const PERSON_LINE = /^- ([^:]+):\s*(.*)$/
+const SECRET_LINE = /^\s+- 비밀:\s*(.*)$/
+export function splitMissions(value) {
+  const { head, children } = splitValue(value)
+  const people = []
+  const free = []
+  let last = null
+  for (const l of children) {
+    const s = SECRET_LINE.exec(l)
+    if (s && last) {
+      last.secret = s[1].trim()
+      continue
+    }
+    const m = PERSON_LINE.exec(l)
+    const name = m && m[1].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim()
+    if (m && name.length <= 30) {
+      last = { label: m[1].trim(), name, text: m[2].trim(), secret: '' }
+      people.push(last)
+    } else {
+      if (!/^\s/.test(l)) last = null
+      free.push(l)
+    }
+  }
+  return { head, free, people }
 }
 
 // 사건 편집 기록 전체를 불러온다. (사건 페이지와 관리 화면에서 쓴다)

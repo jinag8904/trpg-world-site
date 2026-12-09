@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation, shortNameOf, imageSrc, centerOnFace } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import { useEditedCharacter, useEditedCharacters, factKeyOf } from '../lib/characterEdits.jsx'
 import UserQuestions from '../components/UserQuestions.jsx'
+import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
 import { EditDot, useCharacterEditForm, EditTopFields, EditSections, EditRelations, EditBar } from '../components/CharacterEditor.jsx'
 
 // 편집 상태에서 탭마다 보이는 긴 칸
@@ -138,7 +139,7 @@ export default function CharacterDetailPage() {
           ) : (
             <blockquote className="char-quote is-empty" aria-label="대표 대사 미정">…</blockquote>
           )}
-          {character.themeSongs?.length > 0 && <ThemeSong key={slug} songs={character.themeSongs} name={character.name} />}
+          {character.themeSongs?.length > 0 && <ThemeSong key={slug} slug={slug} songs={character.themeSongs} name={character.name} hero={heroColor} heroInk={style['--hero-ink']} />}
           {supabase && canModerate(slug) && !editing && (
             <button
               type="button"
@@ -370,102 +371,32 @@ function textUnits(text) {
 }
 
 // 테마곡: 브라우저는 소리가 저절로 나오는 것을 막으므로 버튼을 누르면 유튜브 플레이어를 열어 재생한다.
-// 다른 페이지로 가면 플레이어가 사라져 소리도 멈춘다.
+// 플레이어는 사이트 전체에 하나만 있어서(src/lib/themeSong.jsx) 다른 페이지로 가도 계속 재생된다.
+// 이 페이지에는 곡 버튼과 플레이어 자리(slot)·음량 막대만 두고, 플레이어는 그 자리 위에 겹쳐 보인다.
 // 곡이 여럿이면 곡마다 버튼을 두고, 한 번에 한 곡만 튼다. 이름이 없는 곡은 "테마1"처럼 번호로 부른다.
-// 음량: 유튜브 플레이어 안 음량 막대는 작거나(휴대폰은 아예 없음) 쓰기 어려워서, 사이트에 음량 막대를 따로 둔다.
-// 유튜브 플레이어에 postMessage로 명령(setVolume)을 보낸다. 소리 없이 시작해서 음량을 맞춘 뒤 소리를 켠다.
-// 0일 때는 소리 켜기(unMute)를 보내면 유튜브가 이전 음량으로 되돌리므로 소리 끄기(mute)를 보낸다.
-// 처음 음량은 50%(진이 정함). 바꾼 음량은 이 브라우저에 기억해 다른 인물 테마곡에도 쓴다.
-const DEFAULT_SONG_VOLUME = 50
-const SONG_VOLUME_KEY = 'themeSongVolume'
-const savedVolume = () => {
-  const raw = localStorage.getItem(SONG_VOLUME_KEY)
-  const v = Number(raw)
-  return raw !== null && v >= 0 && v <= 100 ? v : DEFAULT_SONG_VOLUME
-}
-// 음량 막대 앞 스피커 그림. 음량에 따라 소리 물결이 0~2줄로 바뀐다 (0이면 X).
-function SpeakerIcon({ level }) {
-  return (
-    <svg className="theme-song-speaker" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        {level === 0 && <path d="M16 9.5l5 5M21 9.5l-5 5" />}
-        {level > 0 && <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5" />}
-        {level > 50 && <path d="M18 7a7 7 0 0 1 0 10" />}
-      </g>
-    </svg>
-  )
-}
-
-function ThemeSong({ songs, name }) {
-  const [playing, setPlaying] = useState(-1)
-  const [volume, setVolume] = useState(savedVolume)
-  const frame = useRef(null)
-  const volumeRef = useRef(volume)
-  const command = (func, args = []) => {
-    frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
-  }
-  // 플레이어가 준비됐다는 소식이 오면 음량을 맞추고 소리를 켠다.
-  useEffect(() => {
-    if (playing < 0) return
-    let ready = false
-    const onMessage = (e) => {
-      if (ready || e.source !== frame.current?.contentWindow) return
-      let data
-      try { data = JSON.parse(e.data) } catch { return }
-      if (data.event !== 'onReady' && data.event !== 'infoDelivery') return
-      ready = true
-      command('setVolume', [volumeRef.current])
-      command(volumeRef.current === 0 ? 'mute' : 'unMute')
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [playing])
-  const changeVolume = (v) => {
-    setVolume(v)
-    volumeRef.current = v
-    localStorage.setItem(SONG_VOLUME_KEY, String(v))
-    command('setVolume', [v])
-    command(v === 0 ? 'mute' : 'unMute')
-  }
-  // 플레이어가 다 뜨면 "듣고 있다"고 알려야 유튜브가 소식(onReady 등)을 보내 준다.
-  const onFrameLoad = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*')
+function ThemeSong({ slug, songs, name, hero, heroInk }) {
+  const { current, play, stop, volume, setVolume, setSlot } = useThemeSong()
+  const playing = current?.slug === slug ? current.index : -1
+  const slotRef = useCallback((el) => setSlot(el ? { slug, el } : null), [slug, setSlot])
   const single = songs.length === 1
   const label = (song, i, on) => {
     if (single) return on ? '테마곡 멈추기' : '테마곡 듣기'
     return song.title || `테마${i + 1}`
   }
-  const song = songs[playing]
+  const toggle = (i) => (playing === i ? stop() : play({ slug, name, songs, hero, heroInk }, i))
   return (
     <div className="theme-song">
       <div className="theme-song-buttons">
         {songs.map((s, i) => (
-          <button key={i} type="button" className="theme-song-button" aria-pressed={playing === i} onClick={() => setPlaying((v) => (v === i ? -1 : i))}>
+          <button key={i} type="button" className="theme-song-button" aria-pressed={playing === i} onClick={() => toggle(i)}>
             <span aria-hidden="true">{playing === i ? '■' : '▶'}</span>
             {label(s, i, playing === i)}
           </button>
         ))}
       </div>
-      {song && (
-        <iframe
-          key={playing}
-          ref={frame}
-          onLoad={onFrameLoad}
-          className="theme-song-player"
-          src={`https://www.youtube-nocookie.com/embed/${song.videoId}?autoplay=1&mute=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
-          title={`${name} ${song.title || '테마곡'}`}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          allowFullScreen
-        />
-      )}
+      {playing >= 0 && <div ref={slotRef} className="theme-song-player" aria-hidden="true" />}
       {/* 음량은 곡을 틀 때만 영상 바로 아래에, 영상 폭에 맞춰 둔다(곡 버튼 줄이 길어져 그림 쪽으로 넘어가지 않게) */}
-      {song && (
-        <label className="theme-song-volume">
-          <SpeakerIcon level={volume} />
-          <input type="range" min="0" max="100" step="5" value={volume} aria-label="테마곡 음량" onChange={(e) => changeVolume(Number(e.target.value))} />
-          <span className="theme-song-volume-value">{volume}</span>
-        </label>
-      )}
+      {playing >= 0 && <VolumeBar volume={volume} onChange={setVolume} />}
     </div>
   )
 }
