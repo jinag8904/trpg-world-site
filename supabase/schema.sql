@@ -226,17 +226,21 @@ $$;
 -- 상태 바꾸기
 --  진: 무엇이든
 --  창작자: 자기 캐릭터에 대한 글만, approved / held / rejected / new 로만 (반영함은 진만)
+--  자유 질문 답(user_question_answers): 진만. 표는 user_questions.sql에서 만든다 (두 파일의 이 함수를 같게 둔다)
 create or replace function public.set_status(p_kind text, p_id uuid, p_status text)
 returns void language plpgsql security definer set search_path = public
 as $$
 declare v_slug text; v_owner text; v_me text;
 begin
-  if p_kind not in ('answers', 'proposals') then
+  if p_kind not in ('answers', 'proposals', 'user_question_answers') then
     raise exception 'bad_kind' using errcode = 'P0001';
   end if;
   if public.is_admin() then
     execute format('update public.%I set status = $1 where id = $2', p_kind) using p_status, p_id;
     return;
+  end if;
+  if p_kind = 'user_question_answers' then
+    raise exception 'admin_only' using errcode = 'P0001';
   end if;
   v_me := public.my_creator_name();
   if v_me is null then

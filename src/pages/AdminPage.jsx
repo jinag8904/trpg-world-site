@@ -4,6 +4,11 @@ import world, { placeOf } from '../lib/world.js'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
+import { useCharacterEdits, overridesOf, EDITABLE_SECTIONS } from '../lib/characterEdits.jsx'
+
+// 긴 칸은 '이전 → 새 값' 한 줄 대신 새 글 전체를 따로 보여 준다. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
+const isLongKey = (k) => EDITABLE_SECTIONS.includes(k) || k === '관계'
+const longLabel = (k) => (['외면', '내면', '소속'].includes(k) ? `${k} (인적사항 줄 아래 글)` : k)
 
 const STATUSES = ['approved', 'rejected', 'accepted']
 const FILTERS = ['approved', 'new', 'accepted', 'rejected', 'all']
@@ -11,46 +16,216 @@ const FILTERS = ['approved', 'new', 'accepted', 'rejected', 'all']
 const characterName = Object.fromEntries(world.characters.map((c) => [c.slug, c.name]))
 
 export default function AdminPage() {
-  const { ready, session, isAdmin } = useAuth()
+  const { ready, session, isAdmin, members } = useAuth()
+  const [tab, setTab] = useState('new')
+  const [freshCount, setFreshCount] = useState(null)
+  const { bySlug } = useCharacterEdits()
+  const editCount = Object.values(bySlug).filter((h) => h.some((r) => !r.verified_at)).length
+  const tabs = [
+    { id: 'new', label: '새 의견', count: freshCount },
+    { id: 'inbox', label: '받은 글' },
+    { id: 'edits', label: '캐릭터 편집', count: editCount },
+    { id: 'members', label: '창작자', count: members.length },
+    { id: 'weekly', label: '금주의 질문' },
+  ]
 
   return (
     <section className="page">
-      <h1 className="page-title">관리</h1>
-      <p className="muted">
-        관리자 전용 화면이에요. 창작자가 승인한 답변과 제안을 모아 보고, Claude와 검증해서 세계관 파일에 적은 뒤 반영됨으로 표시해요.
-      </p>
-      {!supabase && <Notice title="창고를 연결한 뒤에 열려요">.env.local에 창고 주소와 공개용 열쇠를 넣으면 쓸 수 있어요.</Notice>}
+      <h1 className="page-title" data-wm="ADMIN">관리</h1>
+      {!supabase && <Notice title="창고를 연결한 뒤에 열립니다">.env.local에 창고 주소와 공개용 열쇠를 넣으면 쓸 수 있습니다.</Notice>}
       {supabase && !ready && <p className="muted">확인하는 중…</p>}
       {supabase && ready && !session && (
-        <Notice title="먼저 로그인해 주세요">
-          <Link to="/account">계정 페이지</Link>에서 로그인하면 이 화면이 열려요.
-        </Notice>
+        <p className="login-line"><Link to="/account">로그인</Link> 후 볼 수 있습니다.</p>
       )}
       {supabase && session && !isAdmin && (
-        <Notice title="관리자 계정이 아니에요">
-          이 계정은 관리자로 등록되어 있지 않아요. schema.sql 맨 아래의 관리자 등록 줄을 실행했는지 확인해 주세요.
-        </Notice>
+        <p className="login-line">관리자 계정이 아닙니다.</p>
       )}
       {supabase && session && isAdmin && (
         <>
-          <NewOpinions />
-          <Inbox />
-          <MemberList />
+          <div className="char-tabs" role="tablist" aria-label="관리 나누어 보기">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'char-tab active' : 'char-tab'} onClick={() => setTab(t.id)}>
+                {t.label}
+                {t.count != null && t.count > 0 && <span className="char-tab-count">{t.count}</span>}
+              </button>
+            ))}
+          </div>
+          {/* 새 의견 수는 탭에 보여야 하므로 숨겨 두고 계속 불러 둔다. */}
+          <div role="tabpanel" hidden={tab !== 'new'}><NewOpinions onFresh={setFreshCount} /></div>
+          {tab === 'inbox' && <div role="tabpanel"><Inbox /></div>}
+          {tab === 'edits' && <div role="tabpanel"><CharacterEditsReview /></div>}
+          {tab === 'members' && <div role="tabpanel"><MemberList /></div>}
+          {tab === 'weekly' && <div role="tabpanel"><WeeklyQuestionsAdmin /></div>}
         </>
       )}
     </section>
   )
 }
 
+// 금주의 질문 목록: 질문을 더하고, 고치고, 순서를 바꾸고, 지운다. 위에서부터 차례로 한 주에 하나씩 나간다(끝나면 처음부터).
+// 이번 주 질문은 그 주 월요일에 정해져서, 목록을 고쳐도 이번 주 질문은 바뀌지 않는다.
+function WeeklyQuestionsAdmin() {
+  const [questions, setQuestions] = useState(null)
+  const [current, setCurrent] = useState(null)
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const [q, r] = await Promise.all([
+      supabase.from('weekly_questions').select('*').order('sort_order').order('created_at').order('id'),
+      supabase.rpc('current_weekly_question'),
+    ])
+    if (q.error) {
+      console.warn('[관리] 금주의 질문 목록을 불러오지 못했어요:', q.error)
+      setError(friendlyError(q.error))
+      setQuestions([])
+      return
+    }
+    if (r.error) console.warn('[관리] 이번 주 질문을 불러오지 못했어요:', r.error)
+    setQuestions(q.data || [])
+    setCurrent((Array.isArray(r.data) ? r.data[0] : r.data) || null)
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  async function run(promise) {
+    setBusy(true)
+    setError('')
+    const { error: err } = await promise
+    setBusy(false)
+    if (err) {
+      console.warn('[관리] 금주의 질문 저장 실패:', err)
+      setError(friendlyError(err))
+      return false
+    }
+    await load()
+    return true
+  }
+
+  async function add(e) {
+    e.preventDefault()
+    const body = draft.trim()
+    if (!body) return
+    const last = questions?.length ? questions[questions.length - 1].sort_order : 0
+    if (await run(supabase.from('weekly_questions').insert({ body, sort_order: last + 1 }))) setDraft('')
+  }
+
+  // 위·아래 질문과 순서 번호를 맞바꾼다. 번호가 같으면 목록 순서대로 다시 매긴다.
+  async function move(index, dir) {
+    const list = [...questions]
+    const j = index + dir
+    if (j < 0 || j >= list.length) return
+    ;[list[index], list[j]] = [list[j], list[index]]
+    setBusy(true)
+    const results = await Promise.all(
+      list.map((q, i) => (q.sort_order === i + 1 ? null : supabase.from('weekly_questions').update({ sort_order: i + 1 }).eq('id', q.id))).filter(Boolean),
+    )
+    setBusy(false)
+    const failed = results.find((res) => res.error)
+    if (failed) {
+      console.warn('[관리] 순서 바꾸기 실패:', failed.error)
+      setError(friendlyError(failed.error))
+    }
+    load()
+  }
+
+  return (
+    <div className="weekly-admin">
+      <p className="muted">위에서부터 차례로 매주 월요일 0시에 하나씩 나갑니다. 끝까지 가면 처음 질문부터 다시 나갑니다.</p>
+      {current && <p>이번 주 질문: <strong>{current.question_body}</strong></p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {questions === null && <p className="muted">불러오는 중…</p>}
+      {questions && questions.length === 0 && <p className="muted">아직 질문이 없습니다.</p>}
+      {questions && questions.length > 0 && (
+        <ol className="weekly-admin-list">
+          {questions.map((q, i) => (
+            <WeeklyQuestionRow
+              key={q.id}
+              question={q}
+              isCurrent={current?.question_id === q.id}
+              busy={busy}
+              onUp={i > 0 ? () => move(i, -1) : null}
+              onDown={i < questions.length - 1 ? () => move(i, 1) : null}
+              onSave={(body) => run(supabase.from('weekly_questions').update({ body }).eq('id', q.id))}
+              onDelete={() => window.confirm('이 질문을 목록에서 지울까요? 이미 나간 주의 질문과 답은 남습니다.') && run(supabase.from('weekly_questions').delete().eq('id', q.id))}
+            />
+          ))}
+        </ol>
+      )}
+      <form className="mini-form" onSubmit={add}>
+        <label className="field">
+          <span>새 질문</span>
+          <textarea rows={2} maxLength={300} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        </label>
+        <div className="form-actions">
+          <button type="submit" className="button primary" disabled={busy || !draft.trim()}>목록 끝에 더하기</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function WeeklyQuestionRow({ question, isCurrent, busy, onUp, onDown, onSave, onDelete }) {
+  const [editing, setEditing] = useState(false)
+  const [body, setBody] = useState(question.body)
+
+  async function save(e) {
+    e.preventDefault()
+    if (!body.trim()) return
+    if (await onSave(body.trim())) setEditing(false)
+  }
+
+  return (
+    <li className="weekly-admin-row">
+      {editing ? (
+        <form className="mini-form" onSubmit={save}>
+          <textarea rows={2} maxLength={300} value={body} aria-label="질문 고치기" onChange={(e) => setBody(e.target.value)} />
+          <div className="form-actions">
+            <button type="submit" className="button primary" disabled={busy}>저장</button>
+            <button type="button" className="button" onClick={() => { setEditing(false); setBody(question.body) }}>닫기</button>
+          </div>
+        </form>
+      ) : (
+        <div className="weekly-admin-line">
+          <span className="weekly-admin-body">{question.body}{isCurrent && <span className="weekly-admin-current"> · 이번 주</span>}</span>
+          <span className="weekly-admin-actions">
+            <button type="button" className="button" disabled={busy || !onUp} onClick={onUp} aria-label="위로">↑</button>
+            <button type="button" className="button" disabled={busy || !onDown} onClick={onDown} aria-label="아래로">↓</button>
+            <button type="button" className="button" disabled={busy} onClick={() => setEditing(true)}>고치기</button>
+            <button type="button" className="button" disabled={busy} onClick={onDelete}>지우기</button>
+          </span>
+        </div>
+      )}
+    </li>
+  )
+}
+
 const SEEN_KEY = 'trpg-admin-seen-at'
+// '모두 확인'한 시각은 창고(members.opinions_seen_at)에 둔다. 어느 기기에서 눌러도 같이 맞춰진다.
+// 창고에 칸이 없거나 읽지 못하면 이 브라우저에 저장한 값을 쓴다.
 
 // 새 의견: 항목에 달린 댓글과 수정 제안을 최신순으로 모으고, 어디에 달렸는지와 그 자리로 가는 링크를 보여 준다.
-function NewOpinions() {
-  const { nameOf } = useAuth()
+function NewOpinions({ onFresh }) {
+  const { nameOf, userId } = useAuth()
   const [items, setItems] = useState([])
   const [error, setError] = useState('')
   const [seenAt, setSeenAt] = useState(() => localStorage.getItem(SEEN_KEY) || '')
   const [showAll, setShowAll] = useState(false)
+
+  useEffect(() => {
+    if (!userId) return
+    ;(async () => {
+      const { data, error } = await supabase.from('members').select('opinions_seen_at').eq('user_id', userId).maybeSingle()
+      if (error) {
+        console.warn('[AdminPage] 확인한 시각을 불러오지 못했어요:', error)
+        return
+      }
+      if (data?.opinions_seen_at) setSeenAt((local) => (local > data.opinions_seen_at ? local : data.opinions_seen_at))
+    })()
+  }, [userId])
 
   useEffect(() => {
     ;(async () => {
@@ -60,7 +235,7 @@ function NewOpinions() {
       ])
       if (c.error || p.error) {
         console.warn('[AdminPage] 새 의견을 불러오지 못했어요:', c.error || p.error)
-        setError('새 의견을 불러오지 못했어요.')
+        setError('새 의견을 불러오지 못했습니다.')
         return
       }
       const list = [
@@ -74,24 +249,30 @@ function NewOpinions() {
   const isNew = (x) => !seenAt || x.created_at > seenAt
   const fresh = items.filter(isNew)
   const shown = showAll ? items : fresh
+  useEffect(() => {
+    onFresh?.(fresh.length)
+  }, [fresh.length, onFresh])
 
-  function markSeen() {
+  async function markSeen() {
     const now = new Date().toISOString()
     localStorage.setItem(SEEN_KEY, now)
     setSeenAt(now)
+    if (!userId) return
+    const { error } = await supabase.from('members').update({ opinions_seen_at: now }).eq('user_id', userId)
+    if (error) {
+      console.warn('[AdminPage] 확인한 시각을 창고에 저장하지 못했어요:', error)
+      setError('확인한 시각을 저장하지 못했습니다. 이 브라우저에서만 확인함으로 보입니다.')
+    }
   }
 
   return (
-    <article className="panel new-opinions">
-      <header className="new-op-head">
-        <h2 className="panel-title">새 의견 <span className="count">{fresh.length}</span></h2>
-        <div className="form-actions">
-          <button type="button" className="button" onClick={() => setShowAll((v) => !v)}>{showAll ? '새 것만 보기' : `전체 보기 (${items.length})`}</button>
-          {fresh.length > 0 && <button type="button" className="button" onClick={markSeen}>모두 봤어요</button>}
-        </div>
-      </header>
+    <div className="new-opinions">
+      <div className="acc-links adm-actions">
+        <button type="button" className="link-button" onClick={() => setShowAll((v) => !v)}>{showAll ? '새 것만 보기' : `전체 보기 (${items.length})`}</button>
+        {fresh.length > 0 && <button type="button" className="link-button" onClick={markSeen}>모두 확인</button>}
+      </div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      {shown.length === 0 && <p className="muted">{showAll ? '아직 의견이 없어요.' : '마지막으로 본 뒤에 새로 올라온 의견이 없어요.'}</p>}
+      {shown.length === 0 && <p className="muted">{showAll ? '아직 의견이 없습니다.' : '마지막으로 본 뒤에 새로 올라온 의견이 없습니다.'}</p>}
       <ul className="new-op-list">
         {shown.map((x) => {
           const place = placeOf(x.page_file, x.section_title)
@@ -112,7 +293,7 @@ function NewOpinions() {
           )
         })}
       </ul>
-    </article>
+    </div>
   )
 }
 
@@ -120,6 +301,7 @@ function Inbox() {
   const { nameOf } = useAuth()
   const [answers, setAnswers] = useState([])
   const [proposals, setProposals] = useState([])
+  const [freeAnswers, setFreeAnswers] = useState([])
   const [filter, setFilter] = useState('approved')
   const [message, setMessage] = useState('')
 
@@ -130,11 +312,19 @@ function Inbox() {
     ])
     if (a.error || p.error) {
       console.warn('[AdminPage] 불러오지 못했어요:', a.error || p.error)
-      setMessage('목록을 불러오지 못했어요.')
+      setMessage('목록을 불러오지 못했습니다.')
       return
     }
     setAnswers(a.data || [])
     setProposals(p.data || [])
+    // 자유 질문의 공식 답(창작자 답변·채택). 표가 아직 없어도 다른 목록은 보이게 따로 불러온다.
+    const u = await supabase.from('user_question_answers').select('*, user_questions(target, body, character_slug)').order('created_at', { ascending: false })
+    if (u.error) {
+      console.warn('[AdminPage] 자유 질문 답을 불러오지 못했어요:', u.error)
+      setFreeAnswers([])
+      return
+    }
+    setFreeAnswers((u.data || []).filter((x) => x.by_creator || x.adopted_at || x.status === 'accepted'))
   }, [])
 
   useEffect(() => {
@@ -155,12 +345,15 @@ function Inbox() {
     const { error } = await supabase.from(kind).update({ admin_note: note.trim() || null }).eq('id', id)
     if (error) {
       console.warn('[AdminPage] 메모를 저장하지 못했어요:', error)
-      setMessage('메모를 저장하지 못했어요.')
+      setMessage('메모를 저장하지 못했습니다.')
     }
   }
 
   const shownAnswers = answers.filter((a) => filter === 'all' || a.status === filter)
   const shownProposals = proposals.filter((p) => filter === 'all' || p.status === filter)
+  const shownFree = freeAnswers.filter((x) => filter === 'all' || x.status === filter)
+  const freeHeading = (x) => `${x.user_questions?.target || '자유 질문'} · ${x.user_questions?.body || ''}`
+  const freeMark = (x) => (x.by_creator ? '창작자 답변' : '창작자 채택')
   const who = (item) => nameOf(item.user_id, item.nickname)
   const about = (item) => (item.character_slug ? ` (인물: ${characterName[item.character_slug] || item.character_slug})` : '')
 
@@ -168,6 +361,7 @@ function Inbox() {
   function exportText() {
     const lines = ['# 들어온 답변과 제안', '']
     for (const a of shownAnswers) lines.push(`- [답변] ${a.question_text}${about(a)}\n  - ${who(a)}: ${a.body} (${STATUS_LABEL[a.status]})`)
+    for (const x of shownFree) lines.push(`- [자유 질문] ${freeHeading(x)}\n  - ${who(x)} (${freeMark(x)}): ${x.body} (${STATUS_LABEL[x.status]})`)
     for (const p of shownProposals) lines.push(`- [제안] ${p.target} · ${p.title}${about(p)}\n  - ${who(p)}: ${p.body} (${STATUS_LABEL[p.status]})`)
     return lines.join('\n')
   }
@@ -175,25 +369,23 @@ function Inbox() {
   async function copyExport() {
     try {
       await navigator.clipboard.writeText(exportText())
-      setMessage('복사했어요. Claude에게 붙여 넣으면 검증하고 하나씩 반영해 줄 거예요.')
+      setMessage('복사했습니다. Claude에게 붙여 넣으면 검증하고 하나씩 반영해 줍니다.')
     } catch {
-      setMessage('복사하지 못했어요. 아래 글상자에서 직접 선택해서 복사해 주세요.')
+      setMessage('복사하지 못했습니다. 아래 글상자에서 직접 선택해서 복사해 주세요.')
     }
   }
 
   return (
     <div className="section-stack">
       <div className="admin-bar">
-        <div className="map-tabs" role="tablist" aria-label="상태로 거르기">
+        <div className="q-people" role="group" aria-label="상태로 거르기">
           {FILTERS.map((s) => (
-            <button key={s} type="button" role="tab" aria-selected={filter === s} className={filter === s ? 'map-tab active' : 'map-tab'} onClick={() => setFilter(s)}>
+            <button key={s} type="button" aria-pressed={filter === s} className={filter === s ? 'q-person on' : 'q-person'} onClick={() => setFilter(s)}>
               {s === 'all' ? '전체' : STATUS_LABEL[s]}
             </button>
           ))}
         </div>
-        <div className="form-actions">
-          <button type="button" className="button" onClick={copyExport}>지금 보이는 것 복사</button>
-        </div>
+        <button type="button" className="link-button" onClick={copyExport}>지금 보이는 것 복사</button>
       </div>
       {message && <p className="form-ok" role="status">{message}</p>}
 
@@ -202,12 +394,17 @@ function Inbox() {
         <InboxItem key={a.id} kind="answers" item={a} who={who(a)} heading={`${a.question_text}${about(a)}`} onStatus={setStatus} onNote={saveNote} />
       ))}
 
+      <h2 className="section-heading">자유 질문 답변 {shownFree.length}개</h2>
+      {shownFree.map((x) => (
+        <InboxItem key={x.id} kind="user_question_answers" item={x} who={`${who(x)} · ${freeMark(x)}`} heading={freeHeading(x)} onStatus={setStatus} onNote={saveNote} />
+      ))}
+
       <h2 className="section-heading">제안 {shownProposals.length}개</h2>
       {shownProposals.map((p) => (
         <InboxItem key={p.id} kind="proposals" item={p} who={who(p)} heading={`${p.target} · ${p.title}`} onStatus={setStatus} onNote={saveNote} />
       ))}
 
-      <details className="panel">
+      <details className="adm-export">
         <summary>복사용 글 보기</summary>
         <textarea className="export-box" readOnly rows={8} value={exportText()} />
       </details>
@@ -218,7 +415,7 @@ function Inbox() {
 function InboxItem({ kind, item, who, heading, onStatus, onNote }) {
   const [note, setNote] = useState(item.admin_note || '')
   return (
-    <article className="panel inbox-item">
+    <article className="inbox-item">
       <p className="proposal-meta">{who} · {new Date(item.created_at).toLocaleString('ko-KR')}</p>
       <h3 className="proposal-title">{heading}</h3>
       <p className="proposal-body">{item.body}</p>
@@ -230,7 +427,7 @@ function InboxItem({ kind, item, who, heading, onStatus, onNote }) {
         ))}
       </div>
       <label className="field" htmlFor={`note-${item.id}`}>
-        <span>메모 (친구들에게도 보여요)</span>
+        <span>메모 (친구들에게도 보입니다)</span>
         <input id={`note-${item.id}`} type="text" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => onNote(kind, item.id, note)} />
       </label>
     </article>
@@ -246,17 +443,16 @@ function MemberList() {
     const { error } = await supabase.from('members').update({ creator_name: creatorName }).eq('user_id', userId)
     if (error) {
       console.warn('[AdminPage] 창작자 이름을 바꾸지 못했어요:', error)
-      setMessage('창작자 이름을 바꾸지 못했어요.')
+      setMessage('창작자 이름을 바꾸지 못했습니다.')
       return
     }
-    setMessage('바꿨어요.')
+    setMessage('바꿨습니다.')
     refreshMembers()
   }
 
   return (
-    <article className="panel">
-      <h2 className="panel-title">창작자 명단 {members.length}명</h2>
-      {members.length === 0 && <p className="muted">아직 등록한 창작자가 없어요.</p>}
+    <div>
+      {members.length === 0 && <p className="muted">아직 등록한 창작자가 없습니다.</p>}
       <ul className="member-list">
         {members.map((m) => (
           <li key={m.user_id} className="member-row">
@@ -272,6 +468,119 @@ function MemberList() {
         ))}
       </ul>
       {message && <p className="form-ok" role="status">{message}</p>}
-    </article>
+    </div>
+  )
+}
+
+// 검증 전 캐릭터 편집: 인물마다 파일 값 → 사이트 값을 모아 보고, Claude에게 넘길 글로 복사한다.
+// 세계관 파일에 옮겨 적고 배포한 뒤 '모두 검증함'을 누르면 점이 사라진다.
+function CharacterEditsReview() {
+  const { bySlug, reload, loadError } = useCharacterEdits()
+  const [loadedAt, setLoadedAt] = useState(() => new Date().toISOString())
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    reload().then(() => setLoadedAt(new Date().toISOString()))
+  }, [reload])
+
+  const items = Object.entries(bySlug)
+    .map(([slug, history]) => {
+      const c = world.characters.find((x) => x.slug === slug)
+      const pending = history.filter((r) => !r.verified_at)
+      if (pending.length === 0) return null
+      const base = c?.editable || {}
+      const overrides = overridesOf(history)
+      const changes = Object.keys(overrides)
+        .filter((k) => (overrides[k] || '') !== (base[k] || ''))
+        .map((k) => ({ key: k, from: base[k] || '', to: overrides[k] }))
+      const who = [...new Set(pending.map((r) => r.nickname))].join(', ')
+      return { slug, name: c?.name || slug, changes, who, count: pending.length, last: pending[0].created_at }
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.last.localeCompare(a.last))
+
+  function exportText() {
+    const lines = ['# 사이트에서 고친 캐릭터 칸 (검증 전)', '']
+    for (const it of items) {
+      lines.push(`## ${it.name} (characters/${it.slug}.md) — ${it.who}`)
+      if (it.changes.length === 0) lines.push('- (파일과 같은 값으로 되돌림. 고칠 것 없음)')
+      for (const ch of it.changes.filter((c) => !isLongKey(c.key))) lines.push(`- ${ch.key}: ${ch.from || '(빈 줄)'} → ${ch.to || '(빈 줄)'}`)
+      for (const ch of it.changes.filter((c) => isLongKey(c.key))) {
+        lines.push('', `### ${longLabel(ch.key)} — 새 글 전체`, '', ch.to || '(빈 글)')
+      }
+      lines.push('')
+    }
+    return lines.join('\n')
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(exportText())
+      setMessage('복사했습니다. Claude에게 붙여 넣으면 세계관 파일에 옮겨 적어 줍니다.')
+    } catch {
+      setMessage('복사하지 못했습니다. 아래 글상자에서 직접 선택해서 복사해 주세요.')
+    }
+  }
+
+  async function markVerified() {
+    if (!window.confirm('세계관 파일에 옮겨 적고 배포한 뒤에 누르세요. 지금 목록을 모두 검증함으로 표시하시겠습니까?')) return
+    setBusy(true)
+    const { error } = await supabase.rpc('mark_character_edits_verified', { p_before: loadedAt })
+    setBusy(false)
+    if (error) {
+      console.warn('[AdminPage] 검증함으로 표시하지 못했어요:', error)
+      setMessage(friendlyError(error))
+      return
+    }
+    await reload()
+    setMessage('검증함으로 표시했습니다.')
+  }
+
+  return (
+    <div className="section-stack">
+      {loadError && <p className="form-error" role="alert">{loadError}</p>}
+      {items.length === 0 && <p className="muted">검증 전 편집이 없습니다.</p>}
+      {items.length > 0 && (
+        <div className="acc-links adm-actions">
+          <button type="button" className="link-button" onClick={copy}>지금 보이는 것 복사</button>
+          <button type="button" className="link-button" disabled={busy} onClick={markVerified}>모두 검증함</button>
+        </div>
+      )}
+      {message && <p className="form-ok" role="status">{message}</p>}
+      <ul className="new-op-list">
+        {items.map((it) => (
+          <li key={it.slug} className="new-op">
+            <div className="new-op-meta">
+              <Link to={`/characters/${it.slug}`} className="new-op-where">{it.name}</Link>
+              <span className="muted">{it.who} · 저장 {it.count}번 · {new Date(it.last).toLocaleString('ko-KR')}</span>
+            </div>
+            {it.changes.length === 0 && <p className="muted">파일과 같은 값으로 되돌렸습니다.</p>}
+            <ul className="edit-row-changes">
+              {it.changes.filter((ch) => !isLongKey(ch.key)).map((ch) => (
+                <li key={ch.key}>
+                  <span className="edit-key">{ch.key}</span> <span className="muted">{ch.from || '(빈 줄)'}</span> → {ch.to || '(빈 줄)'}
+                </li>
+              ))}
+            </ul>
+            {it.changes.filter((ch) => isLongKey(ch.key)).map((ch) => (
+              <div key={ch.key} className="edit-long">
+                <span className="edit-key">{longLabel(ch.key)}</span>
+                <div className="edit-long-pair">
+                  <pre className="edit-long-text muted">{ch.from || '(빈 글)'}</pre>
+                  <pre className="edit-long-text">{ch.to || '(빈 글)'}</pre>
+                </div>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {items.length > 0 && (
+        <details className="adm-export">
+          <summary>복사용 글 보기</summary>
+          <textarea className="export-box" readOnly rows={8} value={exportText()} />
+        </details>
+      )}
+    </div>
   )
 }

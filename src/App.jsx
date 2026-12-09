@@ -1,6 +1,7 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Link } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
-import HomePage, { HomeDocPage } from './pages/HomePage.jsx'
+import HomePage from './pages/HomePage.jsx'
+import AboutPage from './pages/AboutPage.jsx'
 import CharactersPage from './pages/CharactersPage.jsx'
 import CharacterDetailPage from './pages/CharacterDetailPage.jsx'
 import FactionsPage, { FactionDetailPage } from './pages/FactionsPage.jsx'
@@ -9,6 +10,7 @@ import EventsPage from './pages/EventsPage.jsx'
 import RelationMapPage from './pages/RelationMapPage.jsx'
 import QuestionsPage from './pages/QuestionsPage.jsx'
 import ProposalsPage from './pages/ProposalsPage.jsx'
+import WeeklyQuestionPage from './pages/WeeklyQuestionPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
 import AccountPage from './pages/AccountPage.jsx'
 
@@ -17,7 +19,8 @@ export default function App() {
     <Layout>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/about/:doc" element={<HomeDocPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/about/:doc" element={<AboutPage />} />
         <Route path="/characters" element={<CharactersPage />} />
         <Route path="/characters/:slug" element={<CharacterDetailPage />} />
         <Route path="/factions" element={<FactionsPage />} />
@@ -27,6 +30,7 @@ export default function App() {
         <Route path="/relations" element={<RelationMapPage />} />
         <Route path="/questions" element={<QuestionsPage />} />
         <Route path="/proposals" element={<ProposalsPage />} />
+        <Route path="/weekly" element={<WeeklyQuestionPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="*" element={<NotFound />} />
@@ -38,8 +42,9 @@ export default function App() {
 function NotFound() {
   return (
     <section className="page">
-      <h1 className="page-title">찾는 페이지가 없어요</h1>
-      <p className="muted">주소가 바뀌었거나, 아직 기록되지 않은 곳이에요.</p>
+      <h1 className="page-title" data-wm="404">찾는 페이지가 없습니다</h1>
+      <p className="muted">주소가 바뀌었거나, 아직 기록되지 않은 곳입니다.</p>
+      <p className="acc-links nf-links"><Link to="/">홈으로 →</Link><Link to="/characters">인물 목록 →</Link></p>
     </section>
   )
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import world from '../lib/world.js'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
+import { setTheme, useTheme } from '../lib/theme.js'
 
 const NAV = [
   { to: '/', label: '홈', end: true },
@@ -11,14 +12,17 @@ const NAV = [
   { to: '/places', label: '장소' },
   { to: '/events', label: '사건' },
   { to: '/relations', label: '관계도' },
+  { to: '/about', label: '자료' },
   { to: '/questions', label: '설정 채우기' },
   { to: '/proposals', label: '설정 제안하기' },
+  { to: '/weekly', label: '금주의 질문' },
 ]
 
 export default function Layout({ children }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const { member, session } = useAuth()
+  const theme = useTheme()
 
   // 페이지가 바뀌면 메뉴를 닫고, ?s=제목이 있으면 그 칸으로 내려간다.
   useEffect(() => {
@@ -64,9 +68,19 @@ export default function Layout({ children }) {
               </NavLink>
             )}
           </nav>
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={theme === 'dark' ? '밝게 보기' : '어둡게 보기'}
+            title={theme === 'dark' ? '밝게 보기' : '어둡게 보기'}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
+          </button>
         </div>
       </header>
-      <main className="main">{children}</main>
+      {/* 주소가 바뀌면 key가 바뀌어 새 페이지가 전환 애니메이션과 함께 나타난다. */}
+      <main key={location.pathname} className="main page-enter">{children}</main>
       <footer className="footer">
         <span>설정 원본: 진의 세계관 폴더 · 마지막 갱신 {new Date(world.generatedAt).toLocaleDateString('ko-KR')}</span>
         <NavLink to="/admin" className="footer-link">관리</NavLink>

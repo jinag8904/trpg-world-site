@@ -5,14 +5,31 @@ import SectionThread, { ThreadProvider, OrphanThreads } from '../components/Sect
 
 const FILE = 'places.md'
 
-// 장소 페이지의 탭. big: 탭 위쪽에 넓게 보여 줄 큰 장소(places.md의 '## 제목').
-// smallFrom: 이 탭 아래에 작은 장소 카드로 모을 곳 — '위치:' 줄에 이 큰 장소나 그 나라가 나오는 장소들.
-const TABS = [
-  { id: 'capitol', label: '에테르', big: ['에테르', '캐피톨', '언더', '에테르의 회색 지대'] },
-  { id: 'old', label: '현세', big: ['현세', '뒷세계', '현세의 회색 지대'], smallFrom: '현세' },
-  { id: 'know', label: '누가 무엇을 아는가', big: ['누가 무엇을 아는가'] },
+// 장소 지도: 두 세계(에테르, 현세)를 보이지 않는 막을 사이에 두고 나란히 그린다.
+// 각 세계 안은 공권력이 닿는 곳 → 회색 지대 → 범죄 세계 순서로 층을 쌓는다(아래로 갈수록 어둡게).
+// color: 그 세계의 색(층과 점을 이 색으로 칠한다).
+// title: places.md의 '## 제목', label: 지도에 쓰는 짧은 이름, spots: 이 층 위에 작은 장소를 나라별 점으로 찍는다.
+const MAP = [
+  {
+    world: '에테르',
+    color: '#4FB3E8', // 차가운 SF 색
+    layers: [
+      { title: '캐피톨', depth: 0 },
+      { title: '에테르의 회색 지대', label: '회색 지대', depth: 1 },
+      { title: '언더', depth: 2 },
+    ],
+  },
+  {
+    world: '현세',
+    color: '#E07A5F', // 따뜻한 땅 색
+    layers: [
+      { title: '현세', label: '여러 나라', depth: 0, spots: true },
+      { title: '현세의 회색 지대', label: '회색 지대', depth: 1 },
+      { title: '뒷세계', depth: 2 },
+    ],
+  },
 ]
-const BIG = TABS.flatMap((t) => t.big)
+const ON_MAP = MAP.flatMap((m) => [m.world, ...m.layers.map((l) => l.title)])
 // 작은 장소를 나라별로 묶을 때 찾는 나라 이름 (모두 현세의 나라)
 const NATIONS = ['한국', '일본']
 
@@ -41,85 +58,83 @@ const nationOf = (p) => NATIONS.find((n) => locationOf(p).includes(n)) || null
 
 export default function PlacesPage() {
   const [params, setParams] = useSearchParams()
-  const target = params.get('s')
-  const intro = (world.files[FILE]?.markdown || '').split('\n## ')[0].replace(/^# .*\n?/, '').trim()
   const byTitle = (title) => world.places.find((p) => p.title === title)
-  const smalls = world.places.filter((p) => !BIG.includes(p.title))
-  const inTab = (t, p) => Boolean(t.smallFrom) && (locationOf(p).includes(t.smallFrom) || Boolean(nationOf(p)))
-
-  // ?s=장소이름으로 들어오면 그 장소가 있는 탭을 연다.
-  const tabOfPlace = (title) => {
-    const hit = TABS.find((t) => t.big.includes(title))
-    if (hit) return hit.id
-    const p = byTitle(title)
-    return p ? TABS.find((t) => inTab(t, p))?.id || null : null
+  const smalls = world.places.filter((p) => !ON_MAP.includes(p.title))
+  // 고른 장소: 주소의 ?s=, 없으면 첫 세계
+  const picked = byTitle(params.get('s')) ? params.get('s') : MAP[0].world
+  // 고르면 주소에 남기고, 좁은 화면에서는 아래 설명으로 내려 준다.
+  const pick = (title) => {
+    setParams({ s: title }, { replace: true })
+    if (window.matchMedia('(max-width: 720px)').matches) setTimeout(() => document.getElementById(`s-${title}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
-  const tab = params.get('tab') || (target && tabOfPlace(target)) || 'capitol'
-  const current = TABS.find((t) => t.id === tab) || TABS[0]
-  const openTab = (id) => setParams(id === 'capitol' ? {} : { tab: id }, { replace: true })
 
-  // 작은 장소를 나라별로 묶는다. 이 탭에 속하지만 나라를 못 찾으면 '그 밖'.
-  const mine = smalls.filter((p) => inTab(current, p))
+  // 작은 장소를 나라별로 묶는다. 나라를 못 찾으면 '그 밖'.
   const groups = [...NATIONS, '그 밖']
-    .map((n) => ({ nation: n, places: mine.filter((p) => (nationOf(p) || '그 밖') === n) }))
+    .map((n) => ({ nation: n, places: smalls.filter((p) => (nationOf(p) || '그 밖') === n) }))
     .filter((g) => g.places.length)
-  // 어느 탭에도 들어가지 않는 작은 장소는 첫 탭 아래에 모아 빠지지 않게 한다.
-  const lost = current.id === 'capitol' ? smalls.filter((p) => !TABS.some((t) => inTab(t, p))) : []
-  if (lost.length) console.warn('[PlacesPage] 위치로 탭을 정하지 못한 장소:', lost.map((p) => p.title).join(', '))
+  const missing = ON_MAP.filter((t) => !byTitle(t))
+  if (missing.length) console.warn('[PlacesPage] places.md에 없는 지도 칸:', missing.join(', '))
+
+  const place = byTitle(picked)
+  const isSmall = smalls.some((p) => p.title === picked)
 
   return (
     <ThreadProvider pageFile={FILE}>
       <section className="page">
-        <h1 className="page-title">장소</h1>
-        {intro && (
-          <div className="lead-box">
-            <Markdown sourceFile={FILE}>{intro}</Markdown>
+        <h1 className="page-title" data-wm="PLACES">장소</h1>
+
+        <div className="section-stack">
+          <div className="pl-map">
+            {MAP.map((m, i) => (
+              <WorldColumn key={m.world} map={m} picked={picked} pick={pick} groups={m.layers.some((l) => l.spots) ? groups : []} veilBefore={i > 0} />
+            ))}
           </div>
-        )}
-
-        <div className="char-tabs" role="tablist" aria-label="장소 나누어 보기">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={`tab-${t.id}`}
-              aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
-              className={tab === t.id ? 'char-tab active' : 'char-tab'}
-              onClick={() => openTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div role="tabpanel" id={`panel-${current.id}`} aria-labelledby={`tab-${current.id}`} className="section-stack">
-          {current.big.map(byTitle).filter(Boolean).map((p) => (
-            <BigPlace key={p.title} place={p} />
-          ))}
-          {groups.map((g) => (
-            <section key={g.nation} className="pl-group">
-              <h2 className="section-heading">{g.nation}</h2>
-              <div className="pl-grid">
-                {g.places.map((p) => (
-                  <PlaceCard key={p.title} place={p} open={target === p.title} />
-                ))}
-              </div>
-            </section>
-          ))}
-          {lost.length > 0 && (
-            <div className="pl-grid">
-              {lost.map((p) => (
-                <PlaceCard key={p.title} place={p} open={target === p.title} />
-              ))}
-            </div>
-          )}
+          {place && (isSmall ? <PlaceCard key={place.title} place={place} open /> : <BigPlace key={place.title} place={place} />)}
         </div>
 
         <OrphanThreads known={world.places.map((p) => p.title)} />
       </section>
     </ThreadProvider>
+  )
+}
+
+// 세계 하나: 이름(누르면 그 세계 설명), 그 아래 층들. 두 번째 세계 앞에는 '막'을 긋는다.
+function WorldColumn({ map, picked, pick, groups, veilBefore }) {
+  const on = (title) => (title === picked ? ' on' : '')
+  return (
+    <>
+      {veilBefore && (
+        <div className="pl-veil" aria-hidden="true" />
+      )}
+      <div className="pl-world" style={{ '--world': map.color }}>
+        <button type="button" className={`pl-world-name${on(map.world)}`} onClick={() => pick(map.world)}>
+          <span className="pl-world-text">{map.world}</span>
+        </button>
+        {map.layers.map((l) => (
+          <div key={l.title} className={`pl-layer d${l.depth}${on(l.title)}`}>
+            <button type="button" className="pl-layer-name" onClick={() => pick(l.title)}>
+              {l.label || l.title}
+            </button>
+            {l.spots && groups.length > 0 && (
+              <div className="pl-nations">
+                {groups.map((g) => (
+                  <div key={g.nation} className="pl-nation">
+                    <span className="pl-nation-name">{g.nation}</span>
+                    <div className="pl-spots">
+                      {g.places.map((p) => (
+                        <button key={p.title} type="button" className={`pl-spot${on(p.title)}`} onClick={() => pick(p.title)}>
+                          {p.title}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
   )
 }
 

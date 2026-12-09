@@ -24,7 +24,7 @@ export function ThreadProvider({ pageFile, children }) {
     ])
     if (c.error || p.error) {
       console.warn('[ThreadProvider] 의견을 불러오지 못했어요:', c.error || p.error)
-      setLoadError('의견을 불러오지 못했어요.')
+      setLoadError('의견을 불러오지 못했습니다.')
       return
     }
     setComments(c.data || [])
@@ -183,6 +183,8 @@ function ThreadItem({ item, onChanged }) {
   const [busy, setBusy] = useState(false)
   const mine = Boolean(userId) && item.user_id === userId
   const isComment = item.kind === 'comment'
+  // 댓글은 언제든, 수정 제안은 처리 전(새 의견)일 때만 내가 고치거나 지울 수 있다.
+  const canChange = mine && (isComment || item.status === 'new')
 
   async function run(fn, args) {
     setBusy(true)
@@ -201,12 +203,13 @@ function ThreadItem({ item, onChanged }) {
   async function save(e) {
     e.preventDefault()
     if (!body.trim()) return setError('내용을 적어 주세요.')
-    if (await run('update_my_section_comment', { p_id: item.id, p_body: body })) setEditing(false)
+    const fn = isComment ? 'update_my_section_comment' : 'update_my_proposal'
+    if (await run(fn, { p_id: item.id, p_body: body })) setEditing(false)
   }
 
   async function remove() {
-    if (!window.confirm('이 댓글을 삭제할까요? 삭제하면 되돌릴 수 없어요.')) return
-    await run('delete_my_section_comment', { p_id: item.id })
+    if (!window.confirm(`이 ${isComment ? '댓글' : '수정 제안'}을 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.`)) return
+    await run(isComment ? 'delete_my_section_comment' : 'delete_my_proposal', { p_id: item.id })
   }
 
   return (
@@ -222,7 +225,7 @@ function ThreadItem({ item, onChanged }) {
       {item.quote && <blockquote className="thread-quote">{item.quote}</blockquote>}
       {editing ? (
         <form className="answer-edit" onSubmit={save}>
-          <textarea rows={3} maxLength={2000} value={body} aria-label="댓글 수정" onChange={(e) => setBody(e.target.value)} />
+          <textarea rows={3} maxLength={2000} value={body} aria-label={isComment ? '댓글 수정' : '수정 제안 수정'} onChange={(e) => setBody(e.target.value)} />
           <div className="form-actions">
             <button type="submit" className="button primary" disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
             <button type="button" className="button" onClick={() => { setEditing(false); setBody(item.body); setError('') }}>취소</button>
@@ -233,7 +236,7 @@ function ThreadItem({ item, onChanged }) {
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="answer-foot">
-        {isComment && mine && !editing ? (
+        {canChange && !editing ? (
           <span className="answer-actions">
             <button type="button" className="link-button" onClick={() => setEditing(true)} disabled={busy}>수정</button>
             <button type="button" className="link-button danger" onClick={remove} disabled={busy}>삭제</button>
@@ -285,7 +288,7 @@ function ThreadForm({ sectionTitle, targetLabel, characterSlug, quote, onClearQu
       return setError(friendlyError(err))
     }
     setBody('')
-    setDone(kind === 'comment' ? '댓글을 남겼어요.' : '수정 제안을 남겼어요. 설정 제안하기 페이지에도 올라가요.')
+    setDone(kind === 'comment' ? '댓글을 남겼습니다.' : '수정 제안을 남겼습니다. 설정 제안하기 페이지에도 올라갑니다.')
     onDone?.()
   }
 
@@ -328,25 +331,7 @@ function ThreadForm({ sectionTitle, targetLabel, characterSlug, quote, onClearQu
   )
 }
 
-// 세계관 파일이 바뀌어 항목이 사라졌을 때, 그 항목에 달렸던 의견을 페이지 아래에 모아 보여 준다.
-export function OrphanThreads({ known }) {
-  const ctx = useThreads()
-  if (!supabase || !ctx) return null
-  const set = new Set(known)
-  const titles = [...new Set([...ctx.comments, ...ctx.proposals].map((x) => x.section_title).filter((t) => t && !set.has(t)))]
-  if (titles.length === 0) return null
-  return (
-    <aside className="panel orphan-threads">
-      <h2 className="panel-title">예전 항목에 달린 의견</h2>
-      <p className="muted">설정이 바뀌어 지금은 없는 항목에 달렸던 의견이에요.</p>
-      {titles.map((t) => (
-        <div key={t} className="orphan-thread">
-          <h3>{t}</h3>
-          <ul className="thread-list">
-            {itemsFor(ctx, t).map((it) => <ThreadItem key={it.kind + it.id} item={it} onChanged={ctx.reload} />)}
-          </ul>
-        </div>
-      ))}
-    </aside>
-  )
+// 세계관 파일이 바뀌어 항목이 사라졌을 때 그 항목에 달렸던 의견. 지금은 페이지에 보이지 않게 숨겨 둔다.
+export function OrphanThreads() {
+  return null
 }

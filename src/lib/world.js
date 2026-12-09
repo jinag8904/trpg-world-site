@@ -40,6 +40,9 @@ export function resolveLink(sourceFile, href) {
     }
     target = parts.join('/')
   }
+  // README의 용어·빈칸 지도는 자료 페이지에 있다.
+  if (target === 'README.md' && section === '용어') return { to: '/about/glossary' }
+  if (target === 'README.md' && section && section.startsWith('빈칸 지도')) return { to: '/about/blanks' }
   const route = routeForFile(target)
   if (!route) return null
   return { to: section ? `${route}?s=${encodeURIComponent(section)}` : route }
@@ -104,8 +107,8 @@ const PAGE_NAMES = {
   'timeline.md': '사건',
   'places.md': '장소',
   'factions/_overview.md': '세력',
-  'races.md': '종족',
-  'abilities.md': '능력·기술',
+  'races.md': '자료 · 종족',
+  'abilities.md': '자료 · 능력·기술',
   'README.md': '홈',
 }
 
@@ -118,7 +121,8 @@ export function placeOf(pageFile, sectionTitle) {
   else if (!page) page = world.files[pageFile]?.title || pageFile
   // 관계도와 빈칸 지도는 README에 있지만 보이는 페이지가 따로 있다.
   if (pageFile === 'README.md' && section.startsWith('관계도')) return { label: `관계도 › ${section.replace(/^관계도 · /, '')}`, to: '/relations' }
-  if (pageFile === 'README.md' && section.startsWith('빈칸 지도')) return { label: `홈 › ${section}`, to: `/?s=${encodeURIComponent('빈칸 지도')}` }
+  if (pageFile === 'README.md' && section.startsWith('빈칸 지도')) return { label: `자료 › ${section}`, to: '/about/blanks' }
+  if (pageFile === 'README.md' && section === '용어') return { label: '자료 › 용어', to: '/about/glossary' }
   const route = routeForFile(pageFile)
   const to = route ? (section && section !== '전체' ? `${route}?s=${encodeURIComponent(section)}` : route) : null
   return { label: section && section !== '전체' ? `${page} › ${section}` : page, to }
@@ -130,4 +134,64 @@ export function tidyOriginal(text) {
   return String(text || '')
     .replace(/\s?\((원작 이름|원작 용어)\)/g, '')
     .replace(/\((?:원작 이름|원작):\s*/g, '(')
+}
+
+// 인물 목록 카드에 쓰는 약칭. 인물 파일의 "약칭:" 줄이 먼저고, 없으면 관계도에 적힌 짧은 이름(예: '쇼코', '에셀')이 있으면 그것을 쓰고,
+// 없으면 띄어쓰기로 나뉜 이름의 마지막 낱말을 쓴다.
+let shortNames = null
+export function shortNameOf(character) {
+  if (character.shortName) return character.shortName
+  if (!shortNames) {
+    shortNames = new Map()
+    for (const map of world.relationMaps || []) {
+      for (const n of map.graph?.nodes || []) {
+        if (n.shape !== 'person') continue
+        const label = String(n.label || '').split(' · ')[0].trim()
+        const c = characterForLabel(label)
+        if (!c || label.length >= c.name.length) continue
+        const prev = shortNames.get(c.slug)
+        if (!prev || label.length < prev.length) shortNames.set(c.slug, label)
+      }
+    }
+  }
+  return shortNames.get(character.slug) || character.name.split(/\s+/).pop()
+}
+
+// 그림 경로 → img src. 사이트에 올린 그림은 전체 주소, 세계관 폴더 그림은 사이트 안 경로(images/…)다.
+export const imageSrc = (pathOrUrl) => (/^https?:/i.test(pathOrUrl) ? pathOrUrl : `${import.meta.env.BASE_URL}${pathOrUrl}`)
+
+// 얼굴 틀을 잘린 칸에 맞춘다. img의 onLoad에서 부른다. face: '가로% 세로% 틀%'(틀%는 없어도 됨)
+// - 틀 크기가 없으면: 그림을 칸에 꽉 채우고(cover) 얼굴 자리가 칸 가운데에 오게 object-position만 맞춘다.
+// - 틀 크기가 있으면: 틀 한 변이 칸에 꽉 차게 그림을 키우고 틀을 가운데에 둔다. 칸 밖은 부모가 잘라 낸다(overflow: hidden).
+//   크기·자리는 칸에 대한 %로 적어서, 칸 크기가 바뀌어도 맞는다. 그림 가장자리 밖이 보이지 않게 자리를 막는다.
+export function centerOnFace(img, face) {
+  if (!img || !face) return
+  const [fx, fy, fs] = face.split(' ').map((v) => parseFloat(v) / 100)
+  const bw = img.clientWidth
+  const bh = img.clientHeight
+  const nw = img.naturalWidth
+  const nh = img.naturalHeight
+  if (!bw || !bh || !nw || !nh) return
+  const clamp = (v, max) => Math.max(0, Math.min(max, v))
+  const cover = Math.max(bw / nw, bh / nh)
+  const zoom = fs > 0 ? Math.max(cover, Math.max(bw, bh) / (fs * Math.min(nw, nh))) : cover
+  const sw = nw * zoom
+  const sh = nh * zoom
+  if (zoom === cover) {
+    const px = sw > bw ? clamp((fx * sw - bw / 2) / (sw - bw), 1) : 0.5
+    const py = sh > bh ? clamp((fy * sh - bh / 2) / (sh - bh), 1) : 0.5
+    img.style.objectPosition = `${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%`
+    return
+  }
+  const ox = clamp(fx * sw - bw / 2, sw - bw)
+  const oy = clamp(fy * sh - bh / 2, sh - bh)
+  // margin %는 위·아래도 부모의 가로 길이를 기준으로 한다.
+  Object.assign(img.style, {
+    width: `${(sw / bw) * 100}%`,
+    height: `${(sh / bh) * 100}%`,
+    maxWidth: 'none',
+    objectFit: 'fill',
+    marginLeft: `${(-ox / bw) * 100}%`,
+    marginTop: `${(-oy / bw) * 100}%`,
+  })
 }

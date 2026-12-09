@@ -33,7 +33,7 @@ export default function StatusControls({ kind, item, onChanged }) {
           type="button"
           className={item.status === s ? `state-button active state-${s}` : 'state-button'}
           aria-pressed={item.status === s}
-          title={item.status === s ? '다시 누르면 취소돼요' : undefined}
+          title={item.status === s ? '다시 누르면 취소됩니다' : undefined}
           onClick={() => change(item.status === s ? 'new' : s)}
         >
           {BUTTON_LABEL[s]}

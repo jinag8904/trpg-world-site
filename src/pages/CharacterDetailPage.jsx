@@ -1,21 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import world, { characterBySlug, characterForLabel, colorForAffiliation } from '../lib/world.js'
+import world, { characterBySlug, colorForAffiliation, shortNameOf, imageSrc, centerOnFace } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
-import FactionBadge from '../components/FactionBadge.jsx'
-import RelationGraph, { RelationLegend } from '../components/RelationGraph.jsx'
 import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
 import { characterGroups, QuestionCard } from './QuestionsPage.jsx'
 import { supabase } from '../lib/supabase.js'
+import { useAuth } from '../lib/auth.jsx'
+import { useEditedCharacter, useEditedCharacters, factKeyOf } from '../lib/characterEdits.jsx'
+import UserQuestions from '../components/UserQuestions.jsx'
+import { EditDot, useCharacterEditForm, EditTopFields, EditSections, EditRelations, EditBar } from '../components/CharacterEditor.jsx'
+
+// 편집 상태에서 탭마다 보이는 긴 칸
+const PROFILE_EDIT_KEYS = ['소속', '능력', '외면', '내면', '연관 자료']
 
 const TABS = [
   { id: 'profile', label: '프로필' },
   { id: 'relations', label: '관계' },
-  { id: 'history', label: '과거·사건' },
+  { id: 'history', label: '과거/사건' },
 ]
 
-// 프로필 탭에서 빼는 칸: 관계·과거·사건은 자기 탭이 있고, 닮은 사람은 사이트에 보이지 않게 한다.
-const NOT_IN_PROFILE = ['관계', '과거·사건', '닮은 사람']
+// 세 번째 탭에 모으는 칸: 배경 이야기(다듬은 인물 파일의 이름)와 예전 이름 과거/사건
+const HISTORY_TITLES = ['배경 이야기', '과거/사건']
+
+// 프로필 탭에서 빼는 칸: 관계·배경 이야기는 자기 탭이 있고, 닮은 사람은 사이트에 보이지 않게 한다.
+const NOT_IN_PROFILE = ['관계', ...HISTORY_TITLES, '닮은 사람']
 
 // 칸 안에 [미정]만 있으면 '아직 빈칸'으로 보여 준다.
 const isEmpty = (md) => !md || md.replace(/^\s*-\s*/gm, '').replace(/\s+/g, '') === '[미정]'
@@ -24,53 +32,132 @@ const isEmpty = (md) => !md || md.replace(/^\s*-\s*/gm, '').replace(/\s+/g, '') 
 function tabForSection(section) {
   if (!section) return null
   if (section === '관계') return 'relations'
-  if (section === '과거·사건') return 'history'
+  if (HISTORY_TITLES.includes(section)) return 'history'
   return 'profile'
 }
 
 export default function CharacterDetailPage() {
   const { slug } = useParams()
   const [params, setParams] = useSearchParams()
-  const character = characterBySlug(slug)
+  // 사이트에서 고친 칸(검증 전)을 파일 내용 위에 덮은 인물 자료
+  const { character, values, base, dotKeys, history } = useEditedCharacter(characterBySlug(slug))
+  const { canModerate } = useAuth()
+  const [editing, setEditing] = useState(false)
+  const ed = useCharacterEditForm({ character, values, base, onSaved: () => setEditing(false) })
+  // 다른 인물 페이지로 가면 편집 상태를 닫는다.
+  useEffect(() => setEditing(false), [slug])
   const file = `characters/${slug}.md`
   const tab = params.get('tab') || tabForSection(params.get('s')) || 'profile'
 
-  const graph = useMemo(() => (character ? egoGraph(character) : null), [character])
-  const relationText = useMemo(() => (character ? relationTexts(character) : null), [character])
+  // 상대 쪽 관계 줄도 사이트에서 고친 내용(검증 전)으로 읽는다. 양쪽 페이지 문구가 같게 보이도록.
+  const allCharacters = useEditedCharacters()
+  const relationCards = useMemo(() => (character ? relationCardsOf(character, allCharacters) : null), [character, allCharacters])
 
   if (!character || !world.files[file]) {
     console.warn(`[CharacterDetailPage] 인물을 찾지 못했어요: ${slug}`)
     return (
       <section className="page">
-        <h1 className="page-title">이 인물은 아직 기록에 없어요</h1>
+        <h1 className="page-title">이 인물은 아직 기록에 없습니다</h1>
         <Link to="/characters">인물 목록으로</Link>
       </section>
     )
   }
 
   const hit = colorForAffiliation(character.affiliation)
-  const style = hit ? { '--f-fill': hit.colors.fill, '--f-stroke': hit.colors.stroke, '--f-text': hit.colors.text } : undefined
+  // 맨 위를 칠하는 색: 인물 파일의 테마색 → 소속 세력 색 → 기본 보라. 밝은 색이면 글자를 진하게 바꾼다.
+  const heroColor = character.themeColor || hit?.colors.stroke || HERO_DEFAULT
+  const style = {
+    ...(hit ? { '--f-fill': hit.colors.fill, '--f-stroke': hit.colors.stroke, '--f-text': hit.colors.text } : {}),
+    '--hero': heroColor,
+    '--hero-ink': isLight(heroColor) ? '#1b1d2a' : '#ffffff',
+  }
   const blanks = world.blanks.find((b) => b.slug === slug)
   const sectionOf = (title) => (character.sections || []).find((s) => s.title === title)
-  const profileSections = (character.sections || []).filter((s) => !NOT_IN_PROFILE.includes(s.title))
+  // 인적사항: 칸 안의 짧은 "이름: 값" 줄은 맨 위 이름 아래 줄로 모으고, 나머지 글은 프로필 탭에 칸 제목 + 글로 보여 준다.
+  const { facts, sections: profileSections } = profileFacts(character, (character.sections || []).filter((s) => !NOT_IN_PROFILE.includes(s.title)))
+  // 이름 두 줄: 마지막 단어(이름)는 테마색으로 크게, 앞 단어(성)는 위 줄에
+  const nameWords = world.files[file].title.split(' ').filter(Boolean)
+  const nameLast = nameWords.pop()
 
+  // 뒤의 흐린 이름: 인물 파일의 원어 이름(창작자가 짧게 적음), 없으면 한국어 이름의 마지막 단어
+  const watermark = character.nativeName || character.name.split(' ').filter(Boolean).pop()
+  const historySections = HISTORY_TITLES.map(sectionOf).filter(Boolean)
+  // 탭 이름: 과거/사건 칸만 있는 인물은 그 이름을, 아니면 배경 이야기
+  // 맨 끝 '?' 탭: 빈칸 질문(있을 때, 개수는 탭 이름 옆에)과 자유 질문. 자유 질문이 있으니 모든 인물에 붙인다.
+  const tabs = [
+    ...TABS.map((t) => (t.id === 'history' ? { ...t, label: sectionOf('과거/사건') && !sectionOf('배경 이야기') ? '과거/사건' : '배경 이야기' } : t)),
+    { id: 'blanks', label: '?', count: blanks ? blanks.items.length : null },
+  ]
   const openTab = (id) => setParams(id === 'profile' ? {} : { tab: id }, { replace: true })
 
   return (
     <ThreadProvider pageFile={file}>
     <section className="page character" style={style}>
-      <p className="eyebrow"><Link to="/characters">인물</Link></p>
-      <header className={hit ? 'char-hero has-color' : 'char-hero'}>
-        <h1 className="page-title">{world.files[file].title}</h1>
-        {character.intro && <Markdown sourceFile={file} className="char-intro">{character.intro}</Markdown>}
-        <div className="char-tags">
-          <FactionBadge text={character.affiliation} />
-          <span className="tag">창작자 · {character.creator.replace('[미정]', '미정')}</span>
+      <Link to="/characters" className="char-back"><span aria-hidden="true">◀</span>목록으로</Link>
+      <header className="char-hero">
+        {/* 그림 뒤의 큰 테마색 마름모 (장식, 사이트 로고 ◆에서 따옴) */}
+        <div className={character.illustration ? 'char-shape-wrap has-art' : 'char-shape-wrap'} aria-hidden="true">
+          <div className="char-shape" />
+        </div>
+        {/* 뒤에 흐리게 까는 큰 이름 글자 (장식) */}
+        <div className="char-watermark" aria-hidden="true" style={{ '--wm-units': textUnits(watermark) }}>{watermark}</div>
+        {/* 큰 일러스트를 오른쪽 뒤에 깐다. 없는 인물은 공통 실루엣(public/silhouette.svg). */}
+        <div className={character.illustration ? 'char-art' : 'char-art is-placeholder'}>
+          {character.illustration ? (
+            <img src={imageSrc(character.illustration)} alt={`${character.name} 일러스트`} />
+          ) : (
+            <img src={`${import.meta.env.BASE_URL}silhouette.svg`} alt="" />
+          )}
+        </div>
+        <div className="char-hero-text">
+          <h1 className="char-name-title">
+            {nameWords.length > 0 && <span className="char-name-first">{nameWords.join(' ')}</span>}
+            <span className="char-name-last">{nameLast}</span>
+          </h1>
+          {character.intro && (
+            <div className="char-intro-row">
+              <Markdown sourceFile={file} className="char-intro">{character.intro.replace(/\s*<br\s*\/?>\s*/gi, '  \n')}</Markdown>
+              {dotKeys.has('한 줄 소개') && <EditDot />}
+            </div>
+          )}
+          <dl className="char-facts">
+            {facts.map((t) => (
+              <div key={t.key} className="char-fact">
+                <dt>{t.key}{dotKeys.has(factKeyOf(t.key)) && <EditDot />}</dt>
+                {t.blank ? (
+                  <dd className="blank">미정</dd>
+                ) : (
+                  <dd><Markdown sourceFile={file} className="inline">{t.value}</Markdown></dd>
+                )}
+              </div>
+            ))}
+          </dl>
+          {/* 대표 대사: 아직 정하지 않았으면 흐린 … 로 자리만 보여 준다 */}
+          {character.quote ? (
+            <blockquote className="char-quote">{character.quote}{dotKeys.has('대사') && <EditDot />}</blockquote>
+          ) : (
+            <blockquote className="char-quote is-empty" aria-label="대표 대사 미정">…</blockquote>
+          )}
+          {character.themeSongs?.length > 0 && <ThemeSong key={slug} songs={character.themeSongs} name={character.name} />}
+          {supabase && canModerate(slug) && !editing && (
+            <button
+              type="button"
+              className="char-edit-button"
+              onClick={() => {
+                ed.resetForms(values)
+                setEditing(true)
+              }}
+            >
+              ✎ 편집
+            </button>
+          )}
         </div>
       </header>
 
+      {editing && <EditTopFields ed={ed} dotKeys={dotKeys} history={history} />}
+
       <div className="char-tabs" role="tablist" aria-label="인물 정보 나누어 보기">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -82,88 +169,89 @@ export default function CharacterDetailPage() {
             onClick={() => openTab(t.id)}
           >
             {t.label}
+            {t.count > 0 && <span className="char-tab-count">{t.count}</span>}
           </button>
         ))}
       </div>
 
-      {tab === 'profile' && (
+      {tab === 'profile' && editing && (
         <div className="panel prose char-panel" role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
-          {character.themes?.length > 0 && <Themes themes={character.themes} />}
-          {character.fields?.length > 0 && (
-            <dl className="char-fields">
-              {character.fields.map((f) => (
-                <div key={f.key} className="char-field">
-                  <dt>{f.key}</dt>
-                  <dd><Markdown sourceFile={file} className="inline">{f.value}</Markdown></dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          <EditSections ed={ed} keys={PROFILE_EDIT_KEYS} dotKeys={dotKeys} />
+        </div>
+      )}
+
+      {tab === 'profile' && !editing && (
+        <div className="panel prose char-panel" role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
           {profileSections.map((s) => (
-            <Section key={s.title} title={s.title} markdown={s.markdown} file={file} character={character} />
+            <Section key={s.title} title={s.title} markdown={s.markdown} file={file} character={character} dot={dotKeys.has(s.title)} />
           ))}
-          {profileSections.length === 0 && !character.fields?.length && <p className="muted">아직 적힌 프로필이 없어요.</p>}
+          {profileSections.length === 0 && <p className="muted">아직 적힌 프로필이 없습니다.</p>}
         </div>
       )}
 
-      {tab === 'relations' && (
+      {tab === 'relations' && editing && (
         <div className="panel prose char-panel" role="tabpanel" id="panel-relations" aria-labelledby="tab-relations">
-          {graph && graph.nodes.length > 1 ? (
-            // 관계 글은 아래에 한꺼번에 늘어놓지 않고, 관계도에서 사람을 누르면 그 사람과의 글만 옆에 보여 준다.
-            <section className="char-section threaded" data-thread-section="관계">
-              <div className="char-section-head">
-                <h2 id="s-관계">관계</h2>
-                <SectionThread sectionTitle="관계" targetLabel={`인물 · ${character.name} · 관계`} characterSlug={character.slug} />
+          <EditRelations ed={ed} character={character} dotKeys={dotKeys} />
+        </div>
+      )}
+
+      {tab === 'relations' && !editing && (
+        <div className="panel prose char-panel" role="tabpanel" id="panel-relations" aria-labelledby="tab-relations">
+          <section className="char-section threaded" data-thread-section="관계">
+            <div className="char-section-head">
+              <h2 id="s-관계">관계{dotKeys.has('관계') && <EditDot />}</h2>
+              <SectionThread sectionTitle="관계" targetLabel={`인물 · ${character.name} · 관계`} characterSlug={character.slug} />
+            </div>
+            {relationCards.people.length === 0 && relationCards.others.length === 0 && <p className="muted">아직 적힌 관계가 없습니다.</p>}
+            {relationCards.people.length > 0 && (
+              <ul className="rel-cards">
+                {relationCards.people.map((r) => <RelationCard key={r.person.slug} rel={r} center={character} />)}
+              </ul>
+            )}
+            {relationCards.others.length > 0 && (
+              <div className="rel-others">
+                <h3 className="rel-others-title">그 밖의 관계</h3>
+                {relationCards.others.map((b, i) => (
+                  <div key={i} className="rel-other">
+                    <Markdown sourceFile={file} className="inline rel-other-head">{b.head}</Markdown>
+                    {b.parts.map((p, j) => (
+                      <div key={j} className={p.kind === '속마음' ? 'rel-card-thought small' : 'rel-card-meet'}>
+                        {p.kind === '접점' && <span className="rel-card-meet-label">접점</span>}
+                        <Markdown sourceFile={file} className="inline">{p.kind === '속마음' ? unquote(p.text) : p.text}</Markdown>
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </div>
-              <RelationLegend />
-              <RelationGraph
-                key={slug}
-                graph={graph}
-                compact
-                detailFor={(id) => {
-                  const t = relationText.bySlug.get(id)
-                  if (!t) return null
-                  return (
-                    <div className="graph-detail">
-                      {t.from && <p className="muted">{t.from} 쪽에서 적은 관계예요.</p>}
-                      {t.blocks.map((b, i) => <RelationParts key={i} parts={b.parts} file={t.file} />)}
-                    </div>
-                  )
-                }}
-                idle={
-                  relationText.others.length > 0 && (
-                    <div className="graph-detail">
-                      <h3 className="graph-side-subtitle">그 밖의 관계</h3>
-                      {relationText.others.map((b, i) => (
-                        <div key={i} className="rel-other">
-                          {b.parts.length > 0 && <Markdown sourceFile={file} className="inline rel-other-head">{b.head}</Markdown>}
-                          <RelationParts parts={b.parts.length ? b.parts : [{ kind: null, text: b.head }]} file={file} />
-                        </div>
-                      ))}
-                    </div>
-                  )
-                }
-              />
-            </section>
+            )}
+          </section>
+        </div>
+      )}
+
+      {tab === 'history' && editing && (
+        <div className="panel prose char-panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history">
+          <EditSections ed={ed} keys={['배경 이야기']} dotKeys={dotKeys} />
+        </div>
+      )}
+
+      {tab === 'history' && !editing && (
+        <div className="panel prose char-panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history">
+          {historySections.length > 0 ? (
+            historySections.map((s) => <Section key={s.title} title={s.title} markdown={s.markdown} file={file} character={character} dot={dotKeys.has(s.title)} />)
           ) : (
-            <Section title="관계" markdown={sectionOf('관계')?.markdown} file={file} character={character} />
+            <Section title="배경 이야기" markdown="" file={file} character={character} />
           )}
         </div>
       )}
 
-      {tab === 'history' && (
-        <div className="panel prose char-panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history">
-          <Section title="과거·사건" markdown={sectionOf('과거·사건')?.markdown} file={file} character={character} />
+      {tab === 'blanks' && (
+        <div className="panel char-panel" role="tabpanel" id="panel-blanks" aria-labelledby="tab-blanks">
+          {blanks && <BlankQuestions slug={character.slug} />}
+          <h2 className="uq-heading">자유 질문</h2>
+          <UserQuestions characterSlug={character.slug} />
         </div>
       )}
-
-      {blanks && (
-        <aside className="panel blank-panel">
-          <h2 className="panel-title">이 인물의 빈칸 {blanks.items.length}개</h2>
-          <p className="muted">아직 정해지지 않은 부분이에요.</p>
-          <BlankQuestions slug={character.slug} />
-        </aside>
-      )}
+      {editing && <EditBar ed={ed} onCancel={() => setEditing(false)} />}
       <OrphanThreads known={(character.sections || []).map((s) => s.title)} />
     </section>
     </ThreadProvider>
@@ -205,59 +293,278 @@ function BlankQuestions({ slug }) {
   )
 }
 
-function Section({ title, markdown, file, character }) {
+function Section({ title, markdown, file, character, dot }) {
   const empty = isEmpty(markdown)
   return (
     <section className={empty ? "char-section threaded empty" : "char-section threaded"} data-thread-section={title}>
       <div className="char-section-head">
-        <h2 id={`s-${title}`}>{title}</h2>
+        <h2 id={`s-${title}`}>{title}{dot && <EditDot />}</h2>
         {character && <SectionThread sectionTitle={title} targetLabel={`인물 · ${character.name} · ${title}`} characterSlug={character.slug} />}
       </div>
-      {empty ? <p className="muted">아직 빈칸이에요.</p> : <Markdown sourceFile={file}>{markdown}</Markdown>}
+      {empty ? <p className="muted">아직 빈칸입니다.</p> : <Markdown sourceFile={file}>{markdown}</Markdown>}
     </section>
   )
 }
 
-// 테마곡: 유튜브 링크면 바로 재생할 수 있게, 아니면 링크로 보여 준다.
-function Themes({ themes }) {
+const HERO_DEFAULT = '#e0473c'
+
+// 인적사항: 정해진 일곱 줄(직업/소속·종족·성별·나이·취미·버릇·사상/신념)과 창작자만 맨 위 이름 아래로 모은다.
+// 모은 줄은 칸 글에서 뺀다. 그 밖의 "이름: 값" 줄(과거·비밀 소속 등)은 칸 글에 그대로 둔다.
+const FACT_LINE = /^- ([^:[\]]{1,12}):\s*(.+)$/
+// 늘 보이는 인적사항 (인물 파일 외면 칸 맨 위: 종족·성별·나이, 내면 칸 맨 위: 취미·버릇·사상/신념)
+const FIXED_FACTS = ['종족', '성별', '나이', '취미', '버릇', '사상/신념']
+// 소속 칸 맨 위 '직업/소속:' 줄은 길이와 상관없이 인적사항 맨 앞에 둔다. 줄이 없으면 인물 목록 표의 공개 소속을 쓴다.
+const JOB_LINE = /^- 직업\/소속:\s*(.*)$/
+function profileFacts(character, sections) {
+  const facts = []
+  let job = null
+  const rest = sections.map((s) => {
+    const kept = []
+    for (const line of s.markdown.split('\n')) {
+      const j = JOB_LINE.exec(line)
+      if (j) {
+        job = j[1].trim()
+        continue
+      }
+      const m = FACT_LINE.exec(line)
+      const key = m ? m[1].replace(/\s*\([^)]*\)/g, '').trim() : ''
+      if (!m || !FIXED_FACTS.includes(key)) {
+        kept.push(line)
+        continue
+      }
+      // [미정]이면 '미정' 줄로 보인다.
+      const value = m[2].trim().replace(/\.$/, '')
+      facts.push(value.includes('[미정]') ? { key, value: '', blank: true } : { key, value })
+    }
+    return { ...s, markdown: kept.join('\n').trim() }
+  })
+  const creator = character.creator.replace('[미정]', '미정')
+  const jobValue = job ?? character.affiliation ?? ''
+  const jobFact = !jobValue || /^\[미정\]$/.test(jobValue) ? { key: '직업/소속', value: '', blank: true } : { key: '직업/소속', value: jobValue }
+  // 늘 보이는 줄: 직업/소속 다음에 성별·나이·취미·사상/신념. 파일에 아직 없으면 미정으로 둔다.
+  const fixed = FIXED_FACTS.map((key) => facts.find((t) => t.key === key) || { key, value: '', blank: true })
+  facts.splice(0, facts.length, jobFact, ...fixed)
+  if (creator) facts.push({ key: '창작자', value: creator })
+  // 인적사항으로 다 옮겨져 빈 칸은 숨긴다. 원래 [미정]만 있던 칸은 '아직 빈칸'으로 남긴다.
+  return { facts, sections: rest.filter((s) => s.markdown) }
+}
+
+// 색 코드가 밝은 색인지 (밝으면 위에 얹는 글자를 진하게 한다)
+function isLight(hex) {
+  let h = String(hex).replace('#', '')
+  if (h.length === 3) h = h.split('').map((x) => x + x).join('')
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+  if ([r, g, b].some(Number.isNaN)) return false
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
+}
+
+// 글자 폭 어림값: 한자·한글·가나는 1, 영어 등은 0.6. 뒤의 흐린 이름이 판 너비에 들어가게 글자 크기를 정할 때 쓴다.
+// 한글·한자·가나·전각 문자인지 (글자 번호 범위로 본다)
+const WIDE_RANGES = [[0x1100, 0x11ff], [0x3000, 0x9fff], [0xac00, 0xd7af], [0xf900, 0xfaff], [0xff00, 0xffef]]
+const isWide = (code) => WIDE_RANGES.some(([a, b]) => code >= a && code <= b)
+
+function textUnits(text) {
+  let n = 0
+  for (const ch of String(text)) n += isWide(ch.codePointAt(0)) ? 1 : 0.6
+  return Math.max(n, 3)
+}
+
+// 테마곡: 브라우저는 소리가 저절로 나오는 것을 막으므로 버튼을 누르면 유튜브 플레이어를 열어 재생한다.
+// 다른 페이지로 가면 플레이어가 사라져 소리도 멈춘다.
+// 곡이 여럿이면 곡마다 버튼을 두고, 한 번에 한 곡만 튼다. 이름이 없는 곡은 "테마1"처럼 번호로 부른다.
+// 음량: 유튜브 플레이어 안 음량 막대는 작거나(휴대폰은 아예 없음) 쓰기 어려워서, 사이트에 음량 막대를 따로 둔다.
+// 유튜브 플레이어에 postMessage로 명령(setVolume)을 보낸다. 소리 없이 시작해서 음량을 맞춘 뒤 소리를 켠다.
+// 0일 때는 소리 켜기(unMute)를 보내면 유튜브가 이전 음량으로 되돌리므로 소리 끄기(mute)를 보낸다.
+// 처음 음량은 50%(진이 정함). 바꾼 음량은 이 브라우저에 기억해 다른 인물 테마곡에도 쓴다.
+const DEFAULT_SONG_VOLUME = 50
+const SONG_VOLUME_KEY = 'themeSongVolume'
+const savedVolume = () => {
+  const raw = localStorage.getItem(SONG_VOLUME_KEY)
+  const v = Number(raw)
+  return raw !== null && v >= 0 && v <= 100 ? v : DEFAULT_SONG_VOLUME
+}
+// 음량 막대 앞 스피커 그림. 음량에 따라 소리 물결이 0~2줄로 바뀐다 (0이면 X).
+function SpeakerIcon({ level }) {
   return (
-    <section className="char-section">
-      <h2 id="s-테마">테마</h2>
-      <div className="themes">
-        {themes.map((t) =>
-          t.videoId ? (
-            <figure key={t.url} className="theme">
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${t.videoId}`}
-                title={`테마: ${t.title}`}
-                loading="lazy"
-                allow="encrypted-media; picture-in-picture"
-                allowFullScreen
-              />
-              <figcaption>{t.title}</figcaption>
-            </figure>
-          ) : (
-            <a key={t.url} href={t.url} target="_blank" rel="noreferrer">{t.title}</a>
-          ),
-        )}
+    <svg className="theme-song-speaker" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+        {level === 0 && <path d="M16 9.5l5 5M21 9.5l-5 5" />}
+        {level > 0 && <path d="M15.5 9.5a3.5 3.5 0 0 1 0 5" />}
+        {level > 50 && <path d="M18 7a7 7 0 0 1 0 10" />}
+      </g>
+    </svg>
+  )
+}
+
+function ThemeSong({ songs, name }) {
+  const [playing, setPlaying] = useState(-1)
+  const [volume, setVolume] = useState(savedVolume)
+  const frame = useRef(null)
+  const volumeRef = useRef(volume)
+  const command = (func, args = []) => {
+    frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
+  }
+  // 플레이어가 준비됐다는 소식이 오면 음량을 맞추고 소리를 켠다.
+  useEffect(() => {
+    if (playing < 0) return
+    let ready = false
+    const onMessage = (e) => {
+      if (ready || e.source !== frame.current?.contentWindow) return
+      let data
+      try { data = JSON.parse(e.data) } catch { return }
+      if (data.event !== 'onReady' && data.event !== 'infoDelivery') return
+      ready = true
+      command('setVolume', [volumeRef.current])
+      command(volumeRef.current === 0 ? 'mute' : 'unMute')
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [playing])
+  const changeVolume = (v) => {
+    setVolume(v)
+    volumeRef.current = v
+    localStorage.setItem(SONG_VOLUME_KEY, String(v))
+    command('setVolume', [v])
+    command(v === 0 ? 'mute' : 'unMute')
+  }
+  // 플레이어가 다 뜨면 "듣고 있다"고 알려야 유튜브가 소식(onReady 등)을 보내 준다.
+  const onFrameLoad = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*')
+  const single = songs.length === 1
+  const label = (song, i, on) => {
+    if (single) return on ? '테마곡 멈추기' : '테마곡 듣기'
+    return song.title || `테마${i + 1}`
+  }
+  const song = songs[playing]
+  return (
+    <div className="theme-song">
+      <div className="theme-song-buttons">
+        {songs.map((s, i) => (
+          <button key={i} type="button" className="theme-song-button" aria-pressed={playing === i} onClick={() => setPlaying((v) => (v === i ? -1 : i))}>
+            <span aria-hidden="true">{playing === i ? '■' : '▶'}</span>
+            {label(s, i, playing === i)}
+          </button>
+        ))}
       </div>
-    </section>
+      {song && (
+        <iframe
+          key={playing}
+          ref={frame}
+          onLoad={onFrameLoad}
+          className="theme-song-player"
+          src={`https://www.youtube-nocookie.com/embed/${song.videoId}?autoplay=1&mute=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
+          title={`${name} ${song.title || '테마곡'}`}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          allowFullScreen
+        />
+      )}
+      {/* 음량은 곡을 틀 때만 영상 바로 아래에, 영상 폭에 맞춰 둔다(곡 버튼 줄이 길어져 그림 쪽으로 넘어가지 않게) */}
+      {song && (
+        <label className="theme-song-volume">
+          <SpeakerIcon level={volume} />
+          <input type="range" min="0" max="100" step="5" value={volume} aria-label="테마곡 음량" onChange={(e) => changeVolume(Number(e.target.value))} />
+          <span className="theme-song-volume-value">{volume}</span>
+        </label>
+      )}
+    </div>
+  )
+}
+
+// 관계 탭의 얼굴 카드 목록. 상대마다 카드 하나: 얼굴, 이름, 관계 이름(선 색), 속마음, 접점.
+// 이 인물 파일에 적힌 관계를 먼저 놓고, 상대 파일에만 적힌 관계(상대가 이 인물을 보는 마음)를 뒤에 놓는다.
+// 양쪽 파일에 다 적혀 있으면 한 카드에 두 사람의 속마음을 함께 보여 준다.
+// others: 인물 파일이 없는 관계(가족, 여러 사람 등)
+// allCharacters: 사이트에서 고친 칸을 덮은 인물 목록
+function relationCardsOf(center, allCharacters) {
+  const people = new Map()
+  const others = []
+  const labelOf = (from, to) => (from.relations || []).find((r) => r.target === to.slug)
+  const own = (center.sections || []).find((s) => s.title === '관계')?.markdown
+  for (const b of relationBlocks(own)) {
+    if (!b.slug) {
+      others.push(b)
+      continue
+    }
+    const person = allCharacters.find((x) => x.slug === b.slug)
+    if (!person) continue
+    const card = people.get(b.slug) || { person, mine: [], theirs: [], file: `characters/${center.slug}.md` }
+    card.mine.push(b)
+    card.rel = card.rel || labelOf(center, person)
+    people.set(b.slug, card)
+  }
+  for (const c of allCharacters) {
+    if (c.slug === center.slug) continue
+    const md = (c.sections || []).find((s) => s.title === '관계')?.markdown
+    const hits = relationBlocks(md).filter((b) => b.slug === center.slug)
+    if (!hits.length) continue
+    const card = people.get(c.slug) || { person: c, mine: [], theirs: [] }
+    card.theirs.push(...hits)
+    card.theirFile = `characters/${c.slug}.md`
+    card.backRel = labelOf(c, center)
+    people.set(c.slug, card)
+  }
+  return { people: [...people.values()], others }
+}
+
+// 속마음은 파일에 작은따옴표로 적혀 있다. 카드에서는 따옴표를 떼고 보여 준다.
+const unquote = (text) => text.trim().replace(/^['‘]/, '').replace(/['’]$/, '')
+
+// 카드 하나. 관계 이름은 이 인물 쪽 이름을, 없으면 상대 쪽 이름을 쓴다.
+function RelationCard({ rel, center }) {
+  const { person } = rel
+  const main = rel.rel || rel.backRel
+  const color = main?.color || 'var(--muted)'
+  const partsOf = (blocks, kind) => blocks.flatMap((b) => b.parts.filter((p) => p.kind === kind))
+  const myThoughts = partsOf(rel.mine, '속마음')
+  const theirThoughts = partsOf(rel.theirs, '속마음')
+  const meets = [...partsOf(rel.mine, '접점').map((p) => ({ ...p, file: rel.file })), ...(rel.mine.length ? [] : partsOf(rel.theirs, '접점').map((p) => ({ ...p, file: rel.theirFile })))]
+  // 이름표 없이 적힌 옛 모양 줄
+  const plain = [...rel.mine.flatMap((b) => (b.parts.length ? b.parts.filter((p) => !p.kind) : [{ text: b.head }])).map((p) => ({ ...p, file: rel.file }))]
+  return (
+    <li className="rel-card" style={{ '--rel': color }}>
+      <Link to={`/characters/${person.slug}`} className={person.illustration ? 'rel-card-face' : 'rel-card-face is-placeholder'} aria-label={person.name}>
+        <img src={imageSrc(person.illustrationSmall || person.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => person.illustration && centerOnFace(e.currentTarget, person.illustrationFace)} />
+      </Link>
+      <div className="rel-card-body">
+        <div className="rel-card-head">
+          <Link to={`/characters/${person.slug}`} className="rel-card-name">{person.name}</Link>
+          {main?.label && <span className="rel-card-label">{main.label}</span>}
+          {!rel.rel && rel.backRel && <span className="rel-card-dir">{shortNameOf(person)} 쪽에서</span>}
+        </div>
+        {myThoughts.map((p, i) => (
+          <div key={`m${i}`} className="rel-card-thought"><Markdown sourceFile={rel.file} className="inline">{unquote(p.text)}</Markdown></div>
+        ))}
+        {theirThoughts.map((p, i) => (
+          <div key={`t${i}`} className={rel.mine.length ? 'rel-card-thought small' : 'rel-card-thought'}>
+            {rel.mine.length > 0 && <span className="rel-card-who">{shortNameOf(person)} → {shortNameOf(center)}</span>}
+            <Markdown sourceFile={rel.theirFile} className="inline">{unquote(p.text)}</Markdown>
+          </div>
+        ))}
+        {plain.map((p, i) => (
+          <div key={`p${i}`} className="rel-card-plain"><Markdown sourceFile={p.file} className="inline">{p.text}</Markdown></div>
+        ))}
+        {meets.map((p, i) => (
+          <div key={`c${i}`} className="rel-card-meet"><span className="rel-card-meet-label">접점</span><Markdown sourceFile={p.file} className="inline">{p.text}</Markdown></div>
+        ))}
+      </div>
+    </li>
   )
 }
 
 // 관계 칸을 맨 앞 '- ' 줄 단위 덩어리로 나눈다. 하위 줄(들여쓴 줄)은 위 덩어리에 붙는다.
-// head: 맨 윗줄(상대 이름 등), parts: 하위 줄을 "접점:"·"생각:" 머리말로 나눈 것.
+// head: 맨 윗줄(상대 이름 등), parts: 하위 줄을 "접점:"·"속마음:" 머리말로 나눈 것. 예전 이름 "생각:"도 속마음으로 읽는다.
 function relationBlocks(markdown) {
   const blocks = []
   for (const line of String(markdown || '').split('\n')) {
-    if (/^- /.test(line)) blocks.push([line])
+    // 들여쓰지 않은 글 줄(목록 기호 없이 적은 관계)도 따로 한 관계로 본다. 앞 관계에 붙이거나 버리지 않는다.
+    if (/^- /.test(line) || (line.trim() && !/^\s/.test(line))) blocks.push([line])
     else if (blocks.length && line.trim()) blocks[blocks.length - 1].push(line)
   }
   return blocks.map((lines) => {
     const parts = []
     for (const raw of lines.slice(1)) {
-      const m = /^ {2}- (?:(접점|생각):\s*)?(.*)$/.exec(raw)
-      if (m) parts.push({ kind: m[1] || null, text: m[2] })
+      const m = /^ {2}- (?:(접점|속마음|생각):\s*)?(.*)$/.exec(raw)
+      if (m) parts.push({ kind: m[1] === '생각' ? '속마음' : m[1] || null, text: m[2] })
       else if (parts.length) parts[parts.length - 1].text += ' ' + raw.trim()
     }
     return {
@@ -267,112 +574,4 @@ function relationBlocks(markdown) {
       slug: [...lines[0].matchAll(/\]\(([^)/#]+)\.md/g)].map((m) => decodeURIComponent(m[1])).find((s) => characterBySlug(s)) || null,
     }
   })
-}
-
-// 옆 칸에 보일 덩어리. 하위 줄이 없으면(옛 모양) 맨 윗줄을 그대로 보여 준다.
-const shownBlock = (b) => ({ parts: b.parts.length ? b.parts : [{ kind: null, text: b.head }] })
-
-// 관계도에서 사람을 눌렀을 때 보여 줄 글. 이 인물 파일의 글을 먼저 쓰고, 없으면 상대 파일에서 이 인물에 대해 적은 글을 쓴다.
-// others: 인물 파일이 없는 관계(가족, 여러 사람 등). 아무도 누르지 않았을 때 보여 준다.
-function relationTexts(center) {
-  const bySlug = new Map()
-  const others = []
-  const own = (center.sections || []).find((s) => s.title === '관계')?.markdown
-  for (const b of relationBlocks(own)) {
-    if (!b.slug) others.push(b)
-    else if (bySlug.has(b.slug)) bySlug.get(b.slug).blocks.push(shownBlock(b))
-    else bySlug.set(b.slug, { blocks: [shownBlock(b)], file: `characters/${center.slug}.md` })
-  }
-  for (const c of world.characters) {
-    if (c.slug === center.slug || bySlug.has(c.slug)) continue
-    const md = (c.sections || []).find((s) => s.title === '관계')?.markdown
-    const hits = relationBlocks(md).filter((b) => b.slug === center.slug)
-    if (hits.length) bySlug.set(c.slug, { blocks: hits.map(shownBlock), file: `characters/${c.slug}.md`, from: c.name })
-  }
-  return { bySlug, others }
-}
-
-// 접점·생각을 이름표가 달린 칸으로 나눠 보여 준다. 머리말이 없는 줄은 이름표 없이 보여 준다.
-function RelationParts({ parts, file }) {
-  return (
-    <div className="rel-parts">
-      {parts.map((p, i) => (
-        <div key={i} className={p.kind === '생각' ? 'rel-part think' : p.kind === '접점' ? 'rel-part meet' : 'rel-part'}>
-          {p.kind && <span className="rel-part-label">{p.kind === '접점' ? '접점' : '생각'}</span>}
-          <Markdown sourceFile={file} className="inline">{p.text}</Markdown>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// 전체 관계도(README)의 인물 사이 선을 모두 모은 목록. 방향·색·점선·이름을 그대로 가진다.
-// 인물 파일이 없는 사람 칸(예: 후시미 아메)은 'x:이름'을 id로 쓰고, 이름은 extraPeople에 둔다.
-let mapEdgeCache = null
-const extraPeople = new Map()
-function mapEdges() {
-  if (mapEdgeCache) return mapEdgeCache
-  mapEdgeCache = []
-  ;(world.relationMaps || []).forEach((map, m) => {
-    const slugOf = new Map(
-      map.graph.nodes.map((n) => {
-        const slug = characterForLabel(n.label)?.slug
-        if (slug || n.shape !== 'person') return [n.id, slug]
-        const id = `x:${n.label}`
-        extraPeople.set(id, n.label)
-        return [n.id, id]
-      }),
-    )
-    map.graph.edges.forEach((e, i) => {
-      const source = slugOf.get(e.source)
-      const target = slugOf.get(e.target)
-      if (!source || !target) return
-      mapEdgeCache.push({ id: `m${m}-${i}`, source, target, label: e.label, color: e.color, dashed: e.dashed, directed: e.directed })
-    })
-  })
-  return mapEdgeCache
-}
-
-// 이 인물과 바로 이어진 인물만 모은 작은 관계도. 전체 관계도와 같이 방향마다 화살표 하나씩 그린다.
-// 전체 관계도에 선이 없는 두 사람만 인물 파일의 관계로 화살표를 긋는다(적은 쪽 → 상대).
-function egoGraph(center) {
-  const nodeOf = (c, isCenter = false) => ({
-    id: c.slug,
-    label: c.name,
-    shape: 'person',
-    center: isCenter,
-    colors: colorForAffiliation(c.affiliation)?.colors,
-  })
-  const nodes = new Map([[center.slug, nodeOf(center, true)]])
-  const edges = []
-  const linked = new Set()
-  const touch = (other) => {
-    if (!nodes.has(other.slug)) nodes.set(other.slug, nodeOf(other))
-  }
-  for (const e of mapEdges()) {
-    if (e.source !== center.slug && e.target !== center.slug) continue
-    const otherId = e.source === center.slug ? e.target : e.source
-    const other = characterBySlug(otherId) || (extraPeople.has(otherId) ? { slug: otherId, name: extraPeople.get(otherId) } : null)
-    if (!other || other.slug === center.slug) continue
-    touch(other)
-    linked.add(other.slug)
-    edges.push(e)
-  }
-  const ids = new Set()
-  const addFromFile = (from, to, label) => {
-    const other = from.slug === center.slug ? to : from
-    if (!other || linked.has(other.slug)) return
-    const id = `f-${from.slug}-${to.slug}`
-    if (ids.has(id)) return
-    ids.add(id)
-    touch(other)
-    edges.push({ id, source: from.slug, target: to.slug, label, directed: true })
-  }
-  for (const r of center.relations || []) addFromFile(center, characterBySlug(r.target), r.label)
-  for (const c of world.characters) {
-    if (c.slug === center.slug) continue
-    const r = (c.relations || []).find((x) => x.target === center.slug)
-    if (r) addFromFile(c, center, r.label)
-  }
-  return { groups: [], nodes: [...nodes.values()], edges }
 }

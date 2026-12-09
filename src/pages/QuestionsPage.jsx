@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth.jsx'
 import Markdown from '../components/Markdown.jsx'
 import Notice from '../components/Notice.jsx'
 import AnswerBox from '../components/AnswerBox.jsx'
+import UserQuestions from '../components/UserQuestions.jsx'
 
 const stripMd = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s*→\s*$/, '').trim()
 const ALL = '전체'
@@ -70,7 +71,7 @@ export default function QuestionsPage() {
       .order('created_at')
     if (error) {
       console.warn('[QuestionsPage] 답변을 불러오지 못했어요:', error)
-      setLoadError('친구들의 답변을 불러오지 못했어요. 잠시 뒤에 새로고침해 주세요.')
+      setLoadError('친구들의 답변을 불러오지 못했습니다. 잠시 뒤에 새로고침해 주세요.')
       return
     }
     const grouped = {}
@@ -97,10 +98,11 @@ export default function QuestionsPage() {
   const shownGroups = useMemo(
     () =>
       characterGroups
-        .filter((g) => person === ALL || g.slug === person)
+        // 인물을 고르면 그 인물만, 안 골랐으면 찾는 글자가 있을 때만 맞는 인물들을 보여 준다.
+        .filter((g) => (person === ALL ? Boolean(query.trim()) : g.slug === person))
         .map((g) => ({ ...g, questions: g.questions.filter(keep) }))
         .filter((g) => g.questions.length),
-    [person, keep],
+    [person, keep, query],
   )
   const shownOthers = useMemo(
     () =>
@@ -112,19 +114,21 @@ export default function QuestionsPage() {
   )
 
   const setParam = (next) => setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v && v !== ALL)), { replace: true })
-  const openTab = (id) => setParam(id === 'world' ? {} : id === 'characters' ? { tab: id, who: person } : { tab: id, page: pageFilter })
+  // 인물을 고르면 주소에 남기고, 그 인물의 질문 쪽으로 내려 준다.
+  const pickPerson = (g) => {
+    setParam({ tab: 'characters', who: g === ALL ? ALL : g.slug })
+    if (g !== ALL) setTimeout(() => document.getElementById(`s-${g.name}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+  const openTab = (id) => setParam(id === 'world' ? {} : id === 'characters' ? { tab: id, who: person } : id === 'free' ? { tab: id } : { tab: id, page: pageFilter })
 
   return (
     <section className="page">
-      <h1 className="page-title">설정 채우기</h1>
-      <p className="muted">
-        아직 정해지지 않은 것들이에요. 남긴 답변은 승인을 거쳐 공식 설정에 반영돼요.
-      </p>
-      {!supabase && <Notice title="답변 제출은 아직 준비 중이에요">지금은 질문만 볼 수 있어요.</Notice>}
+      <h1 className="page-title" data-wm="QUESTIONS">설정 채우기</h1>
+      {!supabase && <Notice title="답변 제출은 아직 준비 중입니다">지금은 질문만 볼 수 있습니다.</Notice>}
       {supabase && !member && (
-        <Notice title="로그인하면 답변할 수 있어요">
-          <Link to="/account" state={{ back: location.pathname + location.search }}>로그인하고 창작자로 등록</Link>하면 질문마다 답변을 남길 수 있어요.
-        </Notice>
+        <p className="login-line">
+          <Link to="/account" state={{ back: location.pathname + location.search }}>로그인</Link> 후 답변할 수 있습니다.
+        </p>
       )}
       {loadError && <p className="form-error" role="alert">{loadError}</p>}
 
@@ -138,16 +142,19 @@ export default function QuestionsPage() {
         <button type="button" role="tab" aria-selected={tab === 'others'} className={tab === 'others' ? 'char-tab active' : 'char-tab'} onClick={() => openTab('others')}>
           장소·사건·세력 등 <span className="count">{otherCount}</span>
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'free'} className={tab === 'free' ? 'char-tab active' : 'char-tab'} onClick={() => openTab('free')}>
+          자유 질문
+        </button>
       </div>
 
-      <div className="q-toolbar">
+      {tab === 'free' && (
+        <div role="tabpanel">
+          <UserQuestions />
+        </div>
+      )}
+
+      {tab !== 'free' && <div className="q-toolbar">
         <input className="q-search" type="search" aria-label="질문 찾기" placeholder="질문 찾기 (예: 능력, 레나)" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {tab === 'characters' && (
-          <select className="q-who" aria-label="인물 고르기" value={person} onChange={(e) => setParam({ tab: 'characters', who: e.target.value })}>
-            <option value={ALL}>모든 인물</option>
-            {characterGroups.map((g) => <option key={g.slug} value={g.slug}>{g.name} ({g.questions.length})</option>)}
-          </select>
-        )}
         {tab === 'others' && (
           <select className="q-who" aria-label="쪽 고르기" value={pageFilter} onChange={(e) => setParam({ tab: 'others', page: e.target.value })}>
             <option value={ALL}>모든 쪽</option>
@@ -160,11 +167,11 @@ export default function QuestionsPage() {
             아직 답변이 없는 것만
           </label>
         )}
-      </div>
+      </div>}
 
       {tab === 'world' && (
         <div className="q-list" role="tabpanel">
-          {shownWorld.length === 0 && <p className="muted">맞는 질문이 없어요.</p>}
+          {shownWorld.length === 0 && <p className="muted">맞는 질문이 없습니다.</p>}
           {shownWorld.map((q) => (
             <QuestionCard key={q.key} q={q} number={worldQuestions.indexOf(q) + 1} answers={answers[q.key]} onSubmitted={load} />
           ))}
@@ -173,7 +180,27 @@ export default function QuestionsPage() {
 
       {tab === 'characters' && (
         <div className="q-groups" role="tabpanel">
-          {shownGroups.length === 0 && <p className="muted">맞는 질문이 없어요.</p>}
+          {/* 인물 이름 목록: 누르면 아래에 그 인물의 질문이 나온다. 다시 누르면 닫힌다. 숫자는 지금 조건에 맞는 질문 수. */}
+          <div className="q-people" aria-label="인물 고르기">
+            {characterGroups.map((g) => {
+              const n = g.questions.filter(keep).length
+              const on = person === g.slug
+              return (
+                <button
+                  key={g.slug}
+                  type="button"
+                  aria-pressed={on}
+                  className={`q-person${on ? ' on' : ''}${n ? '' : ' none'}`}
+                  style={g.colors ? { '--f-stroke': g.colors.stroke } : undefined}
+                  onClick={() => pickPerson(on ? ALL : g)}
+                >
+                  {g.name}
+                  <span className="count">{n}</span>
+                </button>
+              )
+            })}
+          </div>
+          {shownGroups.length === 0 && (person !== ALL || query.trim()) && <p className="muted">맞는 질문이 없습니다.</p>}
           {shownGroups.map((g) => {
             const style = g.colors ? { '--f-fill': g.colors.fill, '--f-stroke': g.colors.stroke } : undefined
             return (
@@ -194,7 +221,7 @@ export default function QuestionsPage() {
       )}
       {tab === 'others' && (
         <div className="q-groups" role="tabpanel">
-          {shownOthers.length === 0 && <p className="muted">맞는 질문이 없어요.</p>}
+          {shownOthers.length === 0 && <p className="muted">맞는 질문이 없습니다.</p>}
           {shownOthers.map((g) => (
             <article key={g.id} className="q-group">
               <header className="q-group-head">

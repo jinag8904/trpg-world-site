@@ -4,6 +4,7 @@ import world, { characterBySlug } from '../lib/world.js'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
+import CharacterCard from '../components/CharacterCard.jsx'
 
 export default function AccountPage() {
   const { ready, session, member, isAdmin } = useAuth()
@@ -17,10 +18,10 @@ export default function AccountPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title">{member ? '내 정보' : '로그인'}</h1>
-      {!supabase && <Notice title="창고를 연결한 뒤에 열려요">지금은 구경만 할 수 있어요.</Notice>}
+      <h1 className="page-title" data-wm="ACCOUNT">{member ? '내 정보' : '로그인'}</h1>
+      {!supabase && <Notice title="창고를 연결한 뒤에 열립니다">지금은 구경만 할 수 있습니다.</Notice>}
       {supabase && !ready && <p className="muted">확인하는 중…</p>}
-      {supabase && ready && !member && back && <p className="muted">로그인을 마치면 보던 페이지로 돌아가요.</p>}
+      {supabase && ready && !member && back && <p className="muted">로그인을 마치면 보던 페이지로 돌아갑니다.</p>}
       {supabase && ready && !session && <LoginOrSignup />}
       {supabase && ready && session && !member && <JoinForm />}
       {supabase && ready && session && member && <Profile isAdmin={isAdmin} />}
@@ -50,18 +51,18 @@ function LoginOrSignup() {
     setBusy(false)
     if (result.error) {
       console.warn('[AccountPage] 로그인/가입 실패:', result.error)
-      return setError(mode === 'login' ? '로그인하지 못했어요. 이메일과 비밀번호를 확인해 주세요.' : '가입하지 못했어요. 이미 가입한 이메일인지 확인해 주세요.')
+      return setError(mode === 'login' ? '로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요.' : '가입하지 못했습니다. 이미 가입한 이메일인지 확인해 주세요.')
     }
     if (mode === 'signup' && !result.data.session) {
-      setInfo('가입은 됐지만 이메일 확인이 필요하다고 나와요. 관리자에게 알려 주세요.')
+      setInfo('가입은 됐지만 이메일 확인이 필요하다고 나옵니다. 관리자에게 알려 주세요.')
     }
   }
 
   return (
-    <form className="panel form-panel narrow" onSubmit={submit}>
-      <div className="map-tabs" role="tablist" aria-label="로그인 또는 가입">
-        <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'map-tab active' : 'map-tab'} onClick={() => setMode('login')}>로그인</button>
-        <button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'map-tab active' : 'map-tab'} onClick={() => setMode('signup')}>처음이에요 (가입)</button>
+    <form className="form-panel acc-form" onSubmit={submit}>
+      <div className="char-tabs" role="tablist" aria-label="로그인 또는 가입">
+        <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'char-tab active' : 'char-tab'} onClick={() => setMode('login')}>로그인</button>
+        <button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'char-tab active' : 'char-tab'} onClick={() => setMode('signup')}>가입</button>
       </div>
       <label className="field" htmlFor="acc-email">
         <span>이메일</span>
@@ -73,10 +74,8 @@ function LoginOrSignup() {
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       {info && <p className="form-ok" role="status">{info}</p>}
-      <div className="form-actions">
-        <button type="submit" className="button primary" disabled={busy}>{busy ? '확인 중…' : mode === 'login' ? '로그인' : '가입하기'}</button>
-      </div>
-      {mode === 'signup' && <p className="muted">가입한 다음, 초대 코드로 창작자 등록을 한 번만 하면 돼요.</p>}
+      <button type="submit" className="button primary acc-submit" disabled={busy}>{busy ? '확인 중…' : mode === 'login' ? '로그인' : '가입하기'}</button>
+      {mode === 'signup' && <p className="muted acc-note">가입한 다음, 초대 코드로 창작자 등록을 한 번만 하면 됩니다.</p>}
     </form>
   )
 }
@@ -106,9 +105,9 @@ function JoinForm() {
   }
 
   return (
-    <form className="panel form-panel narrow" onSubmit={submit}>
-      <h2 className="panel-title">창작자 등록 (처음 한 번만)</h2>
-      <p className="muted">관리자에게 받은 초대 코드를 넣고, 내 캐릭터들에 적힌 창작자 이름을 골라 주세요. 창작자 이름은 나중에 관리자만 바꿀 수 있어요.</p>
+    <form className="form-panel acc-form" onSubmit={submit}>
+      <h2 className="acc-heading">창작자 등록</h2>
+      <p className="muted acc-note">처음 한 번만 합니다. 창작자 이름은 나중에 관리자만 바꿀 수 있습니다.</p>
       <label className="field" htmlFor="join-code">
         <span>초대 코드</span>
         <input id="join-code" type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -125,10 +124,8 @@ function JoinForm() {
         <input id="join-name" type="text" maxLength={30} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="form-actions">
-        <button type="submit" className="button primary" disabled={busy}>{busy ? '등록 중…' : '창작자로 등록'}</button>
-        <button type="button" className="button" onClick={() => supabase.auth.signOut()}>로그아웃</button>
-      </div>
+      <button type="submit" className="button primary acc-submit" disabled={busy}>{busy ? '등록 중…' : '창작자로 등록'}</button>
+      <button type="button" className="link-button acc-out" onClick={() => supabase.auth.signOut()}>로그아웃</button>
     </form>
   )
 }
@@ -136,8 +133,11 @@ function JoinForm() {
 function Profile({ isAdmin }) {
   const { member, refreshMembers } = useAuth()
   const [name, setName] = useState(member.display_name)
+  const [editing, setEditing] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [tab, setTab] = useState('chars')
+  const [postCount, setPostCount] = useState(null)
   const mine = world.characters.filter((c) => c.creatorName === member.creator_name)
 
   async function save(e) {
@@ -150,41 +150,69 @@ function Profile({ isAdmin }) {
       console.warn('[AccountPage] 닉네임 저장 실패:', err)
       return setError(friendlyError(err))
     }
-    setMsg('닉네임을 바꿨어요.')
+    setMsg('닉네임을 바꿨습니다.')
+    setEditing(false)
     refreshMembers()
   }
 
+  const tabs = [
+    { id: 'chars', label: '내 캐릭터', count: mine.length },
+    { id: 'posts', label: '내가 쓴 글', count: postCount },
+  ]
+
   return (
-    <div className="grid-2">
-      <form className="panel form-panel" onSubmit={save}>
-        <h2 className="panel-title">{member.display_name}</h2>
-        <p className="muted">창작자 이름: <strong>{member.creator_name}</strong>{isAdmin && ' · 관리자'}</p>
-        <label className="field" htmlFor="prof-name">
-          <span>보이는 닉네임</span>
-          <input id="prof-name" type="text" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
+    <div className="section-stack">
+      <div className="acc-who">
+        <p className="acc-name">{member.display_name}</p>
+        <p className="acc-meta">
+          창작자 <strong>{member.creator_name}</strong>
+          {isAdmin && <span className="acc-badge">관리자</span>}
+        </p>
+        <div className="acc-links">
+          <button type="button" className="link-button" onClick={() => setEditing((v) => !v)}>닉네임 바꾸기</button>
+          {isAdmin && <Link to="/admin">관리 화면 →</Link>}
+          <button type="button" className="link-button" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+        </div>
+        {editing && (
+          <form className="acc-inline" onSubmit={save}>
+            <input aria-label="보이는 닉네임" type="text" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
+            <button type="submit" className="button primary">저장</button>
+          </form>
+        )}
         {error && <p className="form-error" role="alert">{error}</p>}
         {msg && <p className="form-ok" role="status">{msg}</p>}
-        <div className="form-actions">
-          <button type="submit" className="button primary">닉네임 저장</button>
-          {isAdmin && <Link className="button" to="/admin">관리 화면</Link>}
-          <button type="button" className="button" onClick={() => supabase.auth.signOut()}>로그아웃</button>
+      </div>
+
+      <div className="char-tabs" role="tablist" aria-label="내 정보 나누어 보기">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'char-tab active' : 'char-tab'} onClick={() => setTab(t.id)}>
+            {t.label}
+            {t.count != null && <span className="char-tab-count">{t.count}</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'chars' && (
+        <div role="tabpanel" className="section-stack">
+          <p className="muted acc-note">이 캐릭터들에 대한 답변과 제안은 내가 승인하거나 거절할 수 있습니다.</p>
+          {mine.length === 0 ? (
+            <p className="muted">세계관에 적힌 내 캐릭터가 없습니다.</p>
+          ) : (
+            <div className="card-grid">
+              {mine.map((c) => <CharacterCard key={c.slug} character={c} />)}
+            </div>
+          )}
         </div>
-      </form>
-      <article className="panel">
-        <h2 className="panel-title">내 캐릭터 {mine.length}명</h2>
-        <p className="muted">이 캐릭터들에 대한 답변과 제안은 내가 승인하거나 거절할 수 있어요.</p>
-        <ul className="link-list">
-          {mine.map((c) => <li key={c.slug}><Link to={`/characters/${c.slug}`}>{c.name}</Link></li>)}
-        </ul>
-      </article>
-      <MyPosts />
+      )}
+      <div role="tabpanel" hidden={tab !== 'posts'}>
+        <MyPosts onCount={setPostCount} />
+      </div>
     </div>
   )
 }
 
 // 내가 쓴 답변과 제안. 질문이 공식 설정으로 반영돼 설정 채우기에서 사라져도 여기서 결과를 볼 수 있다.
-function MyPosts() {
+function MyPosts({ onCount }) {
   const { userId } = useAuth()
   const [items, setItems] = useState(null)
   const [error, setError] = useState('')
@@ -197,7 +225,7 @@ function MyPosts() {
     ])
     if (a.error || p.error) {
       console.warn('[AccountPage] 내 글을 불러오지 못했어요:', a.error || p.error)
-      setError('내가 쓴 글을 불러오지 못했어요. 잠시 뒤에 새로고침해 주세요.')
+      setError('내가 쓴 글을 불러오지 못했습니다. 잠시 뒤에 새로고침해 주세요.')
       return
     }
     const list = [
@@ -205,19 +233,19 @@ function MyPosts() {
       ...(p.data || []).map((x) => ({ ...x, kind: '제안', heading: `${x.target} · ${x.title}` })),
     ].sort((x, y) => y.created_at.localeCompare(x.created_at))
     setItems(list)
+    onCount?.(list.length)
     setError('')
-  }, [userId])
+  }, [userId, onCount])
 
   useEffect(() => {
     load()
   }, [load])
 
   return (
-    <article className="panel my-posts">
-      <h2 className="panel-title">내가 쓴 답변·제안 {items ? items.length : ''}</h2>
+    <div className="my-posts">
       {error && <p className="form-error" role="alert">{error}</p>}
       {items && items.length === 0 && (
-        <p className="muted">아직 쓴 글이 없어요. <Link to="/questions">설정 채우기</Link>에서 시작해 보세요.</p>
+        <p className="muted">아직 쓴 글이 없습니다. <Link to="/questions">설정 채우기</Link>에서 시작해 보세요.</p>
       )}
       {items && items.length > 0 && (
         <ul className="my-post-list">
@@ -234,7 +262,7 @@ function MyPosts() {
                 <p className="my-post-body">{x.body}</p>
                 {x.status === 'accepted' && (
                   <p className="form-ok">
-                    공식 설정이 됐어요.{c && <> <Link to={`/characters/${c.slug}`}>{c.name} 페이지에서 보기</Link></>}
+                    공식 설정이 됐습니다.{c && <> <Link to={`/characters/${c.slug}`}>{c.name} 페이지에서 보기</Link></>}
                   </p>
                 )}
                 {x.admin_note && <p className="admin-note">관리자 메모: {x.admin_note}</p>}
@@ -244,6 +272,6 @@ function MyPosts() {
           })}
         </ul>
       )}
-    </article>
+    </div>
   )
 }

@@ -48,7 +48,7 @@ export default function AnswerBox({ questionKey, questionText, characterSlug = n
           ))}
         </ul>
       )}
-      {done && <p className="form-ok" role="status">답변을 남겼어요. 창작자와 관리자가 확인한 뒤 반영해요.</p>}
+      {done && <p className="form-ok" role="status">답변을 남겼습니다. 창작자와 관리자가 확인한 뒤 반영합니다.</p>}
       {supabase && !member && (
         <Link className="button answer-open" to="/account" state={{ back: location.pathname + location.search }}>로그인하고 답변하기</Link>
       )}
@@ -101,7 +101,7 @@ function AnswerItem({ answer, mine, who, onChanged }) {
   }
 
   async function remove() {
-    if (!window.confirm('이 답변을 삭제할까요? 삭제하면 되돌릴 수 없어요.')) return
+    if (!window.confirm('이 답변을 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.')) return
     await run('delete_my_answer', { p_id: answer.id })
   }
 

@@ -44,7 +44,17 @@ function walk(dir, base = '') {
 
 const files = {}
 for (const rel of walk(worldDir)) {
+  // 편집기가 저장하면서 바꾸는 모양도 읽는다: 목록 기호 "* " → "- ", "\[" → "[", "\]" → "]", "\_" → "_"
+  // (코드 블록 안은 건드리지 않는다)
+  let inCode = false
   const markdown = fs.readFileSync(path.join(worldDir, rel), 'utf8').replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => {
+      if (line.trimStart().startsWith('```')) inCode = !inCode
+      if (inCode) return line
+      return line.replace(/^(\s*)\* /, '$1- ').replace(/\\([[\]_])/g, '$1')
+    })
+    .join('\n')
   const titleLine = markdown.split('\n').find((l) => l.startsWith('# '))
   files[rel] = { title: titleLine ? titleLine.slice(2).trim() : rel, markdown }
 }
@@ -116,8 +126,69 @@ const characters = parseTable(fileText('characters/_index.md'))
   })
   .filter(Boolean)
 
-// 인물 페이지 탭의 재료: 맨 위 칸들(- 이름: 값), 테마곡, '## 칸'들, 관계 목록
+// 일러스트: 세계관 폴더 images/의 그림을 사이트 public/images/로 복사한다. 배포할 때마다 새로 맞춘다.
+const imageSrcDir = path.join(worldDir, 'images')
+const imageOutDir = path.join(root, 'public', 'images')
+fs.rmSync(imageOutDir, { recursive: true, force: true })
+function copyIllustration(name, fileName) {
+  const base = path.basename(fileName.trim())
+  const from = path.join(imageSrcDir, base)
+  if (!fs.existsSync(from)) {
+    console.warn(`[build-data] ${name}의 일러스트 파일이 images/ 폴더에 없어요: ${base}`)
+    return null
+  }
+  fs.mkdirSync(imageOutDir, { recursive: true })
+  fs.copyFileSync(from, path.join(imageOutDir, base))
+  const kb = Math.round(fs.statSync(from).size / 1024)
+  if (kb > 800) console.warn(`[build-data] ${name}의 일러스트가 ${kb}KB예요. webp로 줄이면 페이지가 빨리 열려요.`)
+  return `images/${encodeURIComponent(base)}`
+}
+// 작은 그림(인물 목록 카드·관계 카드용): images/에 '이름-small.webp'가 있으면 그것을, 없으면 큰 그림을 쓴다.
+function copySmallIllustration(fileName, bigPath) {
+  const base = path.basename(fileName.trim()).replace(/(\.[a-z0-9]+)$/i, '-small$1')
+  const from = path.join(imageSrcDir, base)
+  if (!fs.existsSync(from)) return bigPath
+  fs.copyFileSync(from, path.join(imageOutDir, base))
+  return `images/${encodeURIComponent(base)}`
+}
+// 원본 그림(편집 화면의 "원본으로 되돌리기"용): images/에 '이름-original.webp'(또는 .png)가 있으면 함께 복사한다.
+function copyOriginalIllustration(fileName) {
+  for (const ext of ['webp', 'png']) {
+    const base = path.basename(fileName.trim()).replace(/.[a-z0-9]+$/i, `-original.${ext}`)
+    const from = path.join(imageSrcDir, base)
+    if (fs.existsSync(from)) fs.copyFileSync(from, path.join(imageOutDir, base))
+  }
+}
+// 일러스트 줄: "파일이름.webp (얼굴 50% 22% 30%)" → { file, face: '50% 22% 30%' }. 얼굴 틀의 가운데(가로·세로 %)와 틀 한 변(그림 짧은 쪽의 %).
+// 작은 카드는 이 틀 안을 칸에 꽉 차게 보여 준다. 틀 크기가 없으면 확대 없이 가운데만 맞춘다.
+// (src/lib/characterEdits.jsx에도 같은 함수)
+const FACE_RE = /\s*\(얼굴\s*(\d{1,3})%\s+(\d{1,3})%(?:\s+(\d{1,3})%)?\)\s*$/
+function parseIllustration(text) {
+  const m = FACE_RE.exec(text || '')
+  const face = m ? [m[1], m[2], m[3]].filter(Boolean).map((n) => `${Math.min(100, Number(n))}%`).join(' ') : null
+  return { file: String(text || '').replace(FACE_RE, '').trim(), face }
+}
+
+// 인물 페이지 탭의 재료: 맨 위 칸들(- 이름: 값), '## 칸'들, 관계 목록
 const YOUTUBE_ID = /(?:youtube\.com\/watch\?(?:[^#\s)]*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([\w-]{11})/
+// 인물 한 명에 보여 줄 테마곡 수의 최대(진이 정함). src/lib/characterEdits.jsx와 맞춘다.
+const MAX_THEME_SONGS = 3
+// 테마곡 칸 글 → [{ url, videoId, title }]. [곡 이름](주소)와 맨 주소를 적힌 차례대로 읽는다. (src/lib/characterEdits.jsx에도 같은 함수)
+function parseThemeSongs(text, onBad = () => {}) {
+  const songs = []
+  for (const m of String(text || '').matchAll(/\[([^\]]*)\]\(([^)\s]+)\)|(https?:\/\/[^\s,]+)/g)) {
+    const url = m[2] || m[3]
+    const videoId = (YOUTUBE_ID.exec(url) || [])[1]
+    if (videoId) songs.push({ url, videoId, title: (m[1] || '').trim() })
+    else onBad(url)
+  }
+  return songs
+}
+// 사이트 편집 모드에서 고칠 수 있는 칸 (supabase/character_edits.sql의 목록과 같게 둔다)
+const EDITABLE_TOP = ['한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트']
+const EDITABLE_FACTS = ['직업/소속', '종족', '성별(여/남)', '나이', '취미', '버릇', '사상/신념']
+// 긴 칸: 인물 파일의 ## 칸 글 전체. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
+const EDITABLE_SECTIONS = ['소속', '능력', '배경 이야기', '외면', '내면', '연관 자료']
 const slugSet = new Set(characters.map((c) => c.slug))
 const cleanLabel = (s) =>
   stripLinks(s)
@@ -126,6 +197,9 @@ const cleanLabel = (s) =>
     .replace(/\s*\([^)]*파일[^)]*\)/g, '')
     .replace(/[.\s]+$/, '')
     .trim()
+
+// 인물 파일 관계 줄에 적는 색 이름 → 관계도 선 색 (README 관계도의 선 색과 같다)
+const LINE_COLOR = { 초록: '#639922', 파랑: '#378ADD', 분홍: '#D4537E', 갈색: '#A0703C', 빨강: '#E24B4A', 회색: '#888780', 노랑: '#C9A227' }
 
 for (const c of characters) {
   const md = fileText(c.file)
@@ -139,11 +213,55 @@ for (const c of characters) {
   c.intro = field('한 줄 소개')
   // 배경 인물: 이야기에 다시 나오지 않는 인물. 인물 목록에서 따로 모으고 관계도에서 흐리게 그린다.
   c.background = field('상태').includes('배경 인물')
-  c.themes = [...field('테마').matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)]
-    .map((m) => ({ title: m[1], url: m[2], videoId: (YOUTUBE_ID.exec(m[2]) || [])[1] || null }))
-  for (const t of c.themes) if (!t.videoId) console.warn(`[build-data] ${c.name}의 테마 링크에서 유튜브 영상을 찾지 못했어요: ${t.url}`)
-  c.fields = fields.filter((f) => !['창작자', '출처 세션', '한 줄 소개', '테마'].includes(f.key))
-  c.sections = splitSections(md)
+  // 인물 페이지 맨 위(게임 캐릭터 소개처럼)에 쓰는 칸: 대사, 테마곡(유튜브 주소), 일러스트(images/ 폴더의 파일 이름)
+  const filled = (v) => (v && !v.includes('[미정]') ? v : '')
+  c.quote = filled(field('대사')).replace(/^['‘"“]\s*/, '').replace(/\s*['’"”]$/, '')
+  // 테마곡은 여러 곡도 된다: 주소를 쉼표로 나누거나, [곡 이름](주소)로 이름을 붙인다.
+  c.themeSongs = parseThemeSongs(filled(field('테마곡')), (url) =>
+    console.warn(`[build-data] ${c.name}의 테마곡 주소에서 유튜브 영상을 찾지 못했어요: ${url}`))
+  if (c.themeSongs.length > MAX_THEME_SONGS) {
+    console.warn(`[build-data] ${c.name}의 테마곡이 ${c.themeSongs.length}곡이에요. 앞의 ${MAX_THEME_SONGS}곡만 보여 줘요.`)
+    c.themeSongs = c.themeSongs.slice(0, MAX_THEME_SONGS)
+  }
+  const illust = parseIllustration(stripLinks(filled(field('일러스트'))))
+  c.illustration = illust.file ? copyIllustration(c.name, illust.file) : null
+  c.illustrationSmall = c.illustration ? copySmallIllustration(illust.file, c.illustration) : null
+  if (c.illustration) copyOriginalIllustration(illust.file)
+  c.illustrationFace = c.illustration ? illust.face : null
+  // 테마색: 인물 페이지 맨 위를 칠하는 색(#7B4FD6 같은 색 코드). 없으면 사이트가 소속 세력 색을 쓴다.
+  const color = filled(field('테마색')).replace(/[`\s]/g, '')
+  c.themeColor = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) ? color : null
+  if (color && !c.themeColor) console.warn(`[build-data] ${c.name}의 테마색이 색 코드(#7B4FD6 모양)가 아니에요: ${color}`)
+  // 원어 이름: 페이지 맨 위 뒤에 흐리게 까는 이름(일본 인물은 한자, 영어권은 영어). 없으면 한국어 이름을 쓴다.
+  c.nativeName = stripLinks(filled(field('원어 이름')))
+  // 약칭: 인물 목록 카드에 쓰는 짧은 이름. 없으면 사이트가 관계도의 짧은 이름이나 이름의 마지막 낱말을 쓴다.
+  c.shortName = stripLinks(filled(field('약칭')))
+  c.fields = fields.filter((f) => !['창작자', '출처 세션', '한 줄 소개', '대사', '테마곡', '일러스트', '테마색', '원어 이름', '약칭'].includes(f.key))
+  // 사이트 편집 모드에서 고칠 수 있는 칸의 파일 원래 값(가공하지 않은 글 그대로). 줄이 없으면 빈 글.
+  // 맨 위 칸은 맨 위 덩어리에서, 인적사항 칸은 첫 줄로 나오는 곳(소속·외면·내면 칸)에서 찾는다.
+  c.editable = {}
+  for (const key of EDITABLE_TOP) c.editable[key] = field(key)
+  const body = md.slice(top.length)
+  for (const key of EDITABLE_FACTS) {
+    const m = new RegExp(`^- ${key.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}:[ \\t]*(.*)$`, 'm').exec(body)
+    c.editable[key] = m ? m[1].trim() : ''
+  }
+  const isFactLine = (line) => EDITABLE_FACTS.some((key) => line.startsWith(`- ${key}:`))
+  const rawSections = splitSections(md)
+  for (const key of EDITABLE_SECTIONS) {
+    const s = rawSections.find((x) => x.title === key)
+    c.editable[key] = s ? s.markdown.split('\n').filter((line) => !isFactLine(line)).join('\n').trim() : ''
+  }
+  // 관계: 칸 글 전체(줄 끝 색 이름 포함). 사이트 편집 창이 입력 줄로 나눠 보여 준다.
+  c.editable['관계'] = rawSections.find((x) => x.title === '관계')?.markdown || ''
+  // 관계 줄 끝의 "(초록)" 같은 색 이름은 선 색으로만 쓰고, 사이트 글에서는 뺀다.
+  const lineColors = new Map()
+  const cleanMd = md.replace(/^(- \[[^\]]+\]\(([^)#]+)\.md(?:#[^)]*)?\).*?)\s*\((초록|파랑|분홍|갈색|빨강|회색|노랑)\)\s*$/gm, (_, head, slug, word) => {
+    lineColors.set(slug, LINE_COLOR[word])
+    return head
+  })
+  if (cleanMd !== md) files[c.file].markdown = cleanMd
+  c.sections = splitSections(cleanMd)
 
   // 관계 칸의 맨 윗줄 "- [이름](파일.md) — 설명 — …"에서 상대와 짧은 설명을 뽑는다.
   const rel = c.sections.find((s) => s.title === '관계')
@@ -152,7 +270,9 @@ for (const c of characters) {
     const m = /^- \[([^\]]+)\]\(([^)#]+)\.md(?:#[^)]*)?\)\s*(.*)$/.exec(line)
     if (!m || !slugSet.has(m[2]) || m[2] === c.slug) continue
     const parts = m[3].replace(/^—\s*/, '').split(/\s+—\s+/)
-    c.relations.push({ target: m[2], label: cleanLabel(parts[0] || ''), detail: cleanLabel(parts.slice(1).join(' — ')) })
+    const relation = { target: m[2], label: cleanLabel(parts[0] || ''), detail: cleanLabel(parts.slice(1).join(' — ')) }
+    if (lineColors.has(m[2])) relation.color = lineColors.get(m[2])
+    c.relations.push(relation)
   }
 }
 
@@ -164,11 +284,129 @@ const factions = parseTable(factionListSection ? factionListSection.markdown : '
   return {
     name: stripLinks(row['세력']).replace(/^ㄴ\s*/, ''),
     isSchool: (row['세력'] || '').trim().startsWith('ㄴ'),
-    summary: stripLinks(row['한 줄 (무엇인지만)']),
+    // 소개 칸: 지금 이름은 '소개', 예전 이름 '한 줄 (무엇인지만)'도 읽는다.
+    summary: stripLinks(row['소개'] ?? row['한 줄 (무엇인지만)']),
     session: stripLinks(row['출처 세션']),
     slug: fileLink.href ? fileLink.href.replace(/\.md$/, '') : null,
   }
 })
+
+// 관계도 mermaid의 칸과 선 모양
+const NODE_DEF = /^(\S+?)(?:\(\((.+?)\)\)|\[(.+?)\])$/
+// '== 이름 ==>'은 굵은 화살표(숙적 등 강조할 관계)다.
+const EDGE_LABELED = /^(.+?)\s+(--|-\.|==)\s+(.+?)\s+(-->|---|\.->|\.-|==>|===)\s+(.+)$/
+const EDGE_PLAIN = /^(.+?)\s+(-->|---)\s+(.+)$/
+
+// 관계도의 짧은 이름(예: '쇼코', '나루세 · 요우키')으로 인물을 찾는다. 사이트의 characterForLabel과 같은 규칙.
+function characterForName(label) {
+  const base = String(label || '').split(' · ')[0].trim()
+  if (!base) return null
+  return (
+    characters.find((c) => c.name === base) ||
+    characters.find((c) => c.name.split(/\s+/).includes(base)) ||
+    characters.find((c) => c.name.startsWith(base)) ||
+    characters.find((c) => c.name.includes(base)) ||
+    null
+  )
+}
+
+// README 관계도는 인물 프로필 관계 탭의 화살표(한 사람이 상대를 보는 마음)를 그대로 옮긴 그림이다. (2026-12-06 진이 정함)
+// README가 정하는 것: 어느 장에 누구를 넣을지(칸), 묶음 상자(subgraph)와 상자 색(style)뿐이다.
+// 화살표는 배포할 때마다 모두 지우고, 그 장에 있는 사람끼리의 관계 줄 "- [상대](파일.md) — 선 이름 (색)"로 다시 그린다.
+// 방향 없는 사실 선·점선·굵은 선은 쓰지 않는다. 화살표 줄 안에서 처음 정의된 칸은 칸 줄로 따로 남긴다.
+const COLOR_ORDER = ['#639922', '#378ADD', '#D4537E', '#A0703C', '#E24B4A', '#888780', '#C9A227']
+const quoteLabel = (s) => (/^[\p{L}\p{N} ·]+$/u.test(s) ? s : `"${s.replace(/"/g, "'")}"`)
+function syncRelationMaps(text) {
+  const out = []
+  let inRel = false
+  let block = null
+  const finish = () => {
+    // 칸(사람) → 인물. 같은 인물이 두 칸에 있으면 먼저 나온 칸을 쓴다.
+    const nodeOf = new Map()
+    for (const id of block.order) {
+      const c = characterForName(block.labels[id] || id)
+      if (c && !nodeOf.has(c.slug)) nodeOf.set(c.slug, id)
+    }
+    const lines = []
+    const colors = []
+    for (const [slug, id] of nodeOf) {
+      const c = characters.find((x) => x.slug === slug)
+      for (const r of c.relations) {
+        const to = nodeOf.get(r.target)
+        if (!to || to === id) continue
+        lines.push(r.label ? `  ${id} -- ${quoteLabel(r.label)} --> ${to}` : `  ${id} --> ${to}`)
+        colors.push(r.color || null)
+      }
+    }
+    const byColor = new Map()
+    colors.forEach((c, i) => {
+      if (!c) return
+      if (!byColor.has(c)) byColor.set(c, [])
+      byColor.get(c).push(i)
+    })
+    const order = [...new Set([...COLOR_ORDER, ...byColor.keys()])].filter((c) => byColor.has(c))
+    out.push(...lines, ...order.map((c) => `  linkStyle ${byColor.get(c).join(',')} stroke:${c},stroke-width:1.6px`))
+  }
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) inRel = line.startsWith('## 관계도')
+    if (inRel && !block && line.trim() === '```mermaid') {
+      out.push(line)
+      block = { labels: {}, order: [] }
+      continue
+    }
+    if (block && line.trim() === '```') {
+      finish()
+      block = null
+      out.push(line)
+      continue
+    }
+    if (!block) {
+      out.push(line)
+      continue
+    }
+    const t = line.trim()
+    const indent = line.slice(0, line.length - line.trimStart().length)
+    // 칸 정의를 모은다. 처음 보는 칸이면 true
+    const node = (tok) => {
+      const x = NODE_DEF.exec(tok.trim())
+      const id = x ? x[1] : tok.trim()
+      const isNew = !block.order.includes(id)
+      if (isNew) block.order.push(id)
+      if (x && (x[2] || x[3])) block.labels[id] = x[2] || x[3]
+      return { id, def: x ? tok.trim() : null, isNew }
+    }
+    if (/^linkStyle\s/.test(t)) continue
+    if (/^(subgraph|end$|style\s|flowchart|graph)/.test(t) || !t) {
+      out.push(line)
+      continue
+    }
+    let m
+    if ((m = EDGE_LABELED.exec(t)) || (m = EDGE_PLAIN.exec(t))) {
+      // 화살표·선 줄은 지운다. 이 줄에서 처음 정의된 칸은 칸 줄로 남긴다.
+      const ends = m.length === 6 ? [m[1], m[5]] : [m[1], m[3]]
+      for (const tok of ends) {
+        const n = node(tok)
+        if (n.def && n.isNew) out.push(`${indent}${n.def}`)
+      }
+      continue
+    }
+    if (NODE_DEF.test(t) || /^\S+$/.test(t)) node(t)
+    out.push(line)
+  }
+  return out.join('\n')
+}
+{
+  const readmePath = path.join(worldDir, 'README.md')
+  const raw = fs.readFileSync(readmePath, 'utf8')
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n'
+  const before = raw.replace(/\r\n/g, '\n')
+  const after = syncRelationMaps(before)
+  if (after !== before) {
+    fs.writeFileSync(readmePath, after.replace(/\n/g, eol))
+    console.log('[build-data] README 관계도의 화살표를 인물 파일 관계 탭에 맞춰 다시 그렸어요.')
+  }
+  if (files['README.md']) files['README.md'].markdown = syncRelationMaps(files['README.md'].markdown)
+}
 
 // 세계관 README에서 필요한 부분을 꺼낸다.
 const readmeSections = splitSections(fileText('README.md'))
@@ -220,11 +458,6 @@ for (const { code } of relationMaps) {
 }
 
 // 관계도 mermaid 코드를 그래프 데이터(세력 묶음, 사람, 관계 선)로 바꾼다. 사이트의 움직이는 관계도가 쓴다.
-const NODE_DEF = /^(\S+?)(?:\(\((.+?)\)\)|\[(.+?)\])$/
-// '== 이름 ==>'은 굵은 화살표(숙적 등 강조할 관계)다.
-const EDGE_LABELED = /^(.+?)\s+(--|-\.|==)\s+(.+?)\s+(-->|---|\.->|\.-|==>|===)\s+(.+)$/
-const EDGE_PLAIN = /^(.+?)\s+(-->|---)\s+(.+)$/
-
 function parseRelationMap(code) {
   const nodes = new Map()
   const groups = []
@@ -311,6 +544,10 @@ for (const n of factionGraph?.nodes || []) n.shape = 'faction'
 
 // 빈칸 목록: 인물 파일에서 [미정]이 들어간 줄을 모은다. 설정 채우기 페이지의 재료.
 // "## 능력" 아래 "- [미정]"처럼 줄에 [미정]만 있으면, 무엇이 미정인지 알 수 있게 칸 제목을 붙인다.
+// 한 줄 소개·대사·인적사항 칸은 창작자만 아는 것이라 질문으로 내지 않는다(창작자가 편집 모드로 채운다).
+const CREATOR_ONLY_LINE = new RegExp(`^\\s*-\\s*(${[...EDITABLE_TOP, ...EDITABLE_FACTS].map((k) => k.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')}):`)
+// 프로필 탭 칸(소속·능력·외면·내면·연관 자료)도 창작자만 아는 것이라 질문으로 내지 않는다.
+const PROFILE_SECTIONS = ['소속', '능력', '외면', '내면', '연관 자료']
 const blanks = characters
   .map((c) => {
     let heading = ''
@@ -320,7 +557,7 @@ const blanks = characters
         heading = raw.replace(/^#+\s*/, '').trim()
         continue
       }
-      if (!raw.includes('[미정]')) continue
+      if (!raw.includes('[미정]') || CREATOR_ONLY_LINE.test(raw) || PROFILE_SECTIONS.includes(heading)) continue
       const text = stripLinks(raw.replace(/^\s*-\s*/, '').trim())
       lines.push(text === '[미정]' && heading ? `${heading} [미정]` : text)
     }
@@ -377,6 +614,7 @@ const asks = {}
   if (missing.length) console.warn(`[build-data] 질문 문장이 없는 빈칸 ${missing.length}개 (questions.md에 더하면 좋아요): ${missing.slice(0, 3).join(' / ')}${missing.length > 3 ? ' …' : ''}`)
   const stale = Object.keys(asks).filter((k) => !known.has(k))
   if (stale.length) console.warn(`[build-data] questions.md에만 있고 지금은 없는 줄 ${stale.length}개 (반영됐거나 바뀐 줄): ${stale.slice(0, 3).join(' / ')}${stale.length > 3 ? ' …' : ''}`)
+  if (process.env.ALL) console.log(stale.join('\n'))
 }
 
 const world = {
@@ -394,7 +632,6 @@ const world = {
     sessions: section('통합할 TRPG 세션'),
     blankMap: section('빈칸 지도'),
     glossary: section('용어'),
-    originalTerms: section('원작 용어 대응표'),
   },
   openQuestions,
   otherBlanks,
@@ -432,6 +669,38 @@ const charactersSql = [
 fs.writeFileSync(path.join(root, 'supabase', 'characters.sql'), charactersSql)
 const noCreator = characters.filter((c) => !c.creatorName).map((c) => c.name)
 if (noCreator.length) console.warn(`[build-data] 창작자를 몰라 창고 목록에서 뺀 캐릭터: ${noCreator.join(', ')}`)
+await checkStoredCharacters(charRows)
+
+// 창고(Supabase)의 캐릭터 주인 명단이 파일과 같은지 본다. 공개 열쇠로 읽기만 한다.
+// 다르면 친구가 자기 캐릭터를 편집할 때 권한 오류가 나므로, supabase/characters.sql을 다시 실행하라고 알린다.
+async function checkStoredCharacters(rows) {
+  const envFile = path.join(root, '.env.local')
+  if (!fs.existsSync(envFile)) return console.warn('[build-data] .env.local이 없어 창고 캐릭터 명단을 확인하지 못했습니다.')
+  const env = Object.fromEntries(
+    fs.readFileSync(envFile, 'utf8').split(/\r?\n/).map((l) => /^\s*([A-Z_]+)\s*=\s*(.*)$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2].trim()]),
+  )
+  const url = env.VITE_SUPABASE_URL
+  const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY
+  if (!url || !key) return console.warn('[build-data] .env.local에 창고 주소나 공개 열쇠가 없어 캐릭터 명단을 확인하지 못했습니다.')
+  let stored
+  try {
+    const res = await fetch(`${url}/rest/v1/characters?select=slug,name,creator_name`, { headers: { apikey: key } })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    stored = await res.json()
+  } catch (err) {
+    return console.warn(`[build-data] 창고 캐릭터 명단을 읽지 못했습니다: ${err.message}`)
+  }
+  if (!Array.isArray(stored)) return console.warn('[build-data] 창고 캐릭터 명단이 목록 모양이 아닙니다.')
+  const have = new Map(stored.map((s) => [s.slug, s]))
+  const missing = rows.filter((c) => !have.has(c.slug)).map((c) => c.name)
+  const changed = rows.filter((c) => have.has(c.slug) && (have.get(c.slug).creator_name !== c.creatorName || have.get(c.slug).name !== c.name)).map((c) => c.name)
+  const extra = stored.filter((s) => !rows.some((c) => c.slug === s.slug)).map((s) => s.name || s.slug)
+  if (!missing.length && !changed.length && !extra.length) return console.log(`[build-data] 창고 캐릭터 명단 일치 (${stored.length}명)`)
+  console.warn('[build-data] ⚠ 창고 캐릭터 명단이 파일과 다릅니다. supabase/characters.sql을 SQL Editor에서 실행해야 합니다.')
+  if (missing.length) console.warn(`  창고에 없음: ${missing.join(', ')}`)
+  if (changed.length) console.warn(`  이름·창작자 다름: ${changed.join(', ')}`)
+  if (extra.length) console.warn(`  파일에 없음: ${extra.join(', ')}`)
+}
 
 fs.mkdirSync(path.dirname(outFile), { recursive: true })
 fs.writeFileSync(outFile, JSON.stringify(world, null, 2))

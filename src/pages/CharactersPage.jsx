@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import world, { unique } from '../lib/world.js'
+import world, { unique, shortNameOf } from '../lib/world.js'
 import CharacterCard from '../components/CharacterCard.jsx'
+import { useEditedCharacters } from '../lib/characterEdits.jsx'
 
 const ALL = '전체'
 
@@ -43,6 +44,14 @@ export default function CharactersPage() {
   const creatorOptions = unique(world.characters.map((c) => c.creator))
   const countOf = (id) => (id === 'all' ? world.characters.length : world.characters.filter((c) => groupOf(c) === id).length)
 
+  // 카드에 보이는 이름(약칭) 가나다순. 사이트에서 고친 약칭(검증 전)도 바로 따른다. 약칭이 같으면 풀네임으로 가른다.
+  const edited = useEditedCharacters()
+  const byCardName = useMemo(() => {
+    const cardName = new Map(edited.map((c) => [c.slug, shortNameOf(c)]))
+    const nameOf = (c) => cardName.get(c.slug) || shortNameOf(c)
+    return (a, b) => nameOf(a).localeCompare(nameOf(b), 'ko') || a.name.localeCompare(b.name, 'ko')
+  }, [edited])
+
   const list = useMemo(() => {
     const q = query.trim()
     const key = SCHOOLS.find((s) => s.id === school)?.key
@@ -52,13 +61,12 @@ export default function CharactersPage() {
       if (q && !`${c.name} ${c.affiliation}`.includes(q)) return false
       if (creator !== ALL && c.creator !== creator) return false
       return true
-    })
-  }, [query, creator, tab, school])
+    }).sort(byCardName)
+  }, [query, creator, tab, school, byCardName])
 
   return (
     <section className="page">
-      <h1 className="page-title">인물</h1>
-      <p className="muted">색 테두리는 소속 세력이에요.</p>
+      <h1 className="page-title" data-wm="CHARACTERS">인물</h1>
 
       <div className="char-tabs" role="tablist" aria-label="인물 무리별로 보기">
         {TABS.map((t) => (
@@ -101,7 +109,7 @@ export default function CharactersPage() {
 
       <p className="result-count">{list.length}명</p>
       {list.length === 0 ? (
-        <p className="muted">조건에 맞는 인물이 없어요. 거르기를 풀어 보세요.</p>
+        <p className="muted">조건에 맞는 인물이 없습니다. 거르기를 풀어 보세요.</p>
       ) : (
         <div className="card-grid">
           {list.map((c) => (
