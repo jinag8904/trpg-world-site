@@ -45,7 +45,7 @@ async function get(path) {
   return res.json()
 }
 
-const [answers, proposals, comments, members, characters, freeAll, edits] = await Promise.all([
+const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits] = await Promise.all([
   get(`answers?select=*${filter}&order=created_at`),
   get(`proposals?select=*${filter}&order=created_at`),
   get('section_comments?select=*&order=created_at'),
@@ -53,6 +53,7 @@ const [answers, proposals, comments, members, characters, freeAll, edits] = awai
   get('characters?select=slug,name'),
   get(`user_question_answers?select=*,user_questions(target,body,character_slug)${filter}&order=created_at`),
   wantAll ? Promise.resolve([]) : get('character_edits?select=*&verified_at=is.null&order=created_at'),
+  wantAll ? Promise.resolve([]) : get('event_edits?select=*&verified_at=is.null&order=created_at'),
 ])
 // 자유 질문 답은 창작자 답변이거나 채택된 것만 반영 대상
 const freeAnswers = freeAll.filter((x) => wantAll || x.by_creator || x.adopted_at)
@@ -112,7 +113,7 @@ const title = wantAll ? '들어온 답변·제안·댓글 전부' : '관리자�
 const lines = [`# ${title} (자리별)`, '']
 if (!wantAll) {
   const people = new Set(edits.map((e) => e.character_slug)).size
-  lines.push(`답변 ${answers.length} · 자유 질문 답 ${freeAnswers.length} · 제안 ${proposals.length} · 새 댓글 ${newComments.length} · 검증 전 캐릭터 편집 ${edits.length}건(${people}명)`, '')
+  lines.push(`답변 ${answers.length} · 자유 질문 답 ${freeAnswers.length} · 제안 ${proposals.length} · 새 댓글 ${newComments.length} · 검증 전 캐릭터 편집 ${edits.length}건(${people}명) · 검증 전 사건 편집 ${eventEdits.length}건`, '')
 }
 lines.push('자리 = 세계관 폴더 안의 파일 › 항목. 인용은 친구가 드래그해서 고른 문장이에요.', '')
 const sorted = [...groups.values()].sort((a, b) => a.file.localeCompare(b.file) || a.section.localeCompare(b.section))
@@ -151,6 +152,21 @@ if (edits.length) {
   for (const [slug, g] of by) lines.push(`- ${charName(slug)} (characters/${slug}.md) — ${[...g.who].join(', ')}: ${[...g.keys].join(', ')}`)
   const file = join(tmpdir(), 'trpg-character-edits.json')
   writeFileSync(file, JSON.stringify(edits, null, 1))
+  lines.push(`- 원본 JSON: ${file}`, '')
+}
+// 검증 전 사건 편집: 사건마다 바뀐 칸 이름만. 값은 JSON 파일에서 본다(같은 사건의 마지막 기록이 그 사건의 여덟 칸 전체).
+if (eventEdits.length) {
+  lines.push('## 검증 전 사건 편집 (timeline.md)')
+  const by = new Map()
+  for (const e of eventEdits) {
+    if (!by.has(e.event_title)) by.set(e.event_title, { keys: new Set(), who: new Set() })
+    const g = by.get(e.event_title)
+    for (const k of e.changed_keys || []) g.keys.add(k)
+    g.who.add(e.nickname || nameOf(e))
+  }
+  for (const [t, g] of by) lines.push(`- ${t} — ${[...g.who].join(', ')}: ${[...g.keys].join(', ')}`)
+  const file = join(tmpdir(), 'trpg-event-edits.json')
+  writeFileSync(file, JSON.stringify(eventEdits, null, 1))
   lines.push(`- 원본 JSON: ${file}`, '')
 }
 lines.push(`가져온 시각: ${pulledAt}`)

@@ -5,6 +5,7 @@ import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
 import { useCharacterEdits, overridesOf, EDITABLE_SECTIONS } from '../lib/characterEdits.jsx'
+import { useEventEdits, editedEvent, fieldsOf } from '../lib/eventEdits.js'
 
 // 긴 칸은 '이전 → 새 값' 한 줄 대신 새 글 전체를 따로 보여 준다. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
 const isLongKey = (k) => EDITABLE_SECTIONS.includes(k) || k === '관계'
@@ -53,7 +54,7 @@ export default function AdminPage() {
           {/* 새 의견 수는 탭에 보여야 하므로 숨겨 두고 계속 불러 둔다. */}
           <div role="tabpanel" hidden={tab !== 'new'}><NewOpinions onFresh={setFreshCount} /></div>
           {tab === 'inbox' && <div role="tabpanel"><Inbox /></div>}
-          {tab === 'edits' && <div role="tabpanel"><CharacterEditsReview /></div>}
+          {tab === 'edits' && <div role="tabpanel"><CharacterEditsReview /><EventEditsReview /></div>}
           {tab === 'members' && <div role="tabpanel"><MemberList /></div>}
           {tab === 'weekly' && <div role="tabpanel"><WeeklyQuestionsAdmin /></div>}
         </>
@@ -581,6 +582,77 @@ function CharacterEditsReview() {
           <textarea className="export-box" readOnly rows={8} value={exportText()} />
         </details>
       )}
+    </div>
+  )
+}
+
+// 검증 전 사건 편집: 사건마다 바뀐 칸의 파일 글 → 사이트 글. timeline.md에 옮겨 적고 배포한 뒤 '모두 검증함'.
+function EventEditsReview() {
+  const { byTitle, reload } = useEventEdits()
+  const [loadedAt, setLoadedAt] = useState(() => new Date().toISOString())
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    reload().then(() => setLoadedAt(new Date().toISOString()))
+  }, [reload])
+
+  const items = Object.entries(byTitle)
+    .map(([title, history]) => {
+      const pending = history.filter((r) => !r.verified_at)
+      if (pending.length === 0) return null
+      const base = fieldsOf(world.events.find((e) => e.title === title)?.markdown)
+      const { values, dotKeys } = editedEvent(title, history)
+      const changes = [...dotKeys].map((k) => ({ key: k, from: base[k] || '', to: values[k] || '' }))
+      return { title, changes, who: [...new Set(pending.map((r) => r.nickname))].join(', '), count: pending.length, last: pending[0].created_at }
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.last.localeCompare(a.last))
+
+  async function markVerified() {
+    if (!window.confirm('timeline.md에 옮겨 적고 배포한 뒤에 누르세요. 지금 사건 편집 목록을 모두 검증함으로 표시하시겠습니까?')) return
+    setBusy(true)
+    const { error } = await supabase.rpc('mark_event_edits_verified', { p_before: loadedAt })
+    setBusy(false)
+    if (error) {
+      console.warn('[AdminPage] 사건 편집을 검증함으로 표시하지 못했어요:', error)
+      setMessage(friendlyError(error))
+      return
+    }
+    await reload()
+    setMessage('사건 편집을 검증함으로 표시했습니다.')
+  }
+
+  return (
+    <div className="section-stack adm-event-edits">
+      <h3 className="section-heading">사건 편집</h3>
+      {items.length === 0 && <p className="muted">검증 전 사건 편집이 없습니다.</p>}
+      {items.length > 0 && (
+        <div className="acc-links adm-actions">
+          <button type="button" className="link-button" disabled={busy} onClick={markVerified}>사건 편집 모두 검증함</button>
+        </div>
+      )}
+      {message && <p className="form-ok" role="status">{message}</p>}
+      <ul className="new-op-list">
+        {items.map((it) => (
+          <li key={it.title} className="new-op">
+            <div className="new-op-meta">
+              <Link to={`/events?s=${encodeURIComponent(it.title)}`} className="new-op-where">사건 · {it.title}</Link>
+              <span className="muted">{it.who} · 저장 {it.count}번 · {new Date(it.last).toLocaleString('ko-KR')}</span>
+            </div>
+            {it.changes.length === 0 && <p className="muted">파일과 같은 값으로 되돌렸습니다.</p>}
+            {it.changes.map((ch) => (
+              <div key={ch.key} className="edit-long">
+                <span className="edit-key">{ch.key}</span>
+                <div className="edit-long-pair">
+                  <pre className="edit-long-text muted">{ch.from || '(빈 칸)'}</pre>
+                  <pre className="edit-long-text">{ch.to || '(빈 칸)'}</pre>
+                </div>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

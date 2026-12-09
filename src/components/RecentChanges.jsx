@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { characterBySlug } from '../lib/world.js'
 import { EDITABLE_KEYS } from '../lib/characterEdits.jsx'
+import { EVENT_FIELDS } from '../lib/eventEdits.js'
 import world from '../lib/world.js'
 import settings from '../data/settings.json'
 import siteNews from '../data/siteNews.json'
@@ -71,12 +72,17 @@ export default function RecentChanges() {
         .gte('created_at', since)
         .order('created_at', { ascending: false }),
       supabase
+        .from('event_edits')
+        .select('id, event_title, changed_keys, nickname, created_at, verified_at')
+        .gte('created_at', since)
+        .order('created_at', { ascending: false }),
+      supabase
         .from('proposals')
         .select('id, title, nickname, status, created_at')
         .gte('created_at', since)
         .neq('status', 'rejected')
         .order('created_at', { ascending: false }),
-    ]).then(([edits, proposals]) => {
+    ]).then(([edits, eventEdits, proposals]) => {
       if (!alive) return
       if (edits.error || proposals.error) {
         console.warn('[최근 바뀐 것] 불러오기 실패', edits.error || proposals.error)
@@ -110,6 +116,20 @@ export default function RecentChanges() {
         ...g,
         detail: [...EDITABLE_KEYS.filter((k) => keys.has(k)), ...[...keys].filter((k) => !EDITABLE_KEYS.includes(k))].join(', '),
       }))
+      // 사건 편집: 같은 날 같은 사람이 같은 사건을 고친 것은 한 줄로 묶는다.
+      if (eventEdits.error) console.warn('[최근 바뀐 것] 사건 편집 기록을 불러오지 못했어요', eventEdits.error)
+      const eventGroups = new Map()
+      for (const e of eventEdits.data || []) {
+        const groupKey = `${localDay(e.created_at)}|${e.nickname}|${e.event_title}`
+        let g = eventGroups.get(groupKey)
+        if (!g) {
+          g = { key: `v-${e.id}`, at: e.created_at, who: e.nickname, to: `/events?s=${encodeURIComponent(e.event_title)}`, label: `사건: ${e.event_title}`, keys: new Set(), applied: true }
+          eventGroups.set(groupKey, g)
+        }
+        for (const k of e.changed_keys || []) g.keys.add(k)
+        if (!e.verified_at) g.applied = false
+      }
+      const eventRows = [...eventGroups.values()].map(({ keys, ...g }) => ({ ...g, detail: EVENT_FIELDS.filter((k) => keys.has(k)).join(', ') }))
       const proposalRows = (proposals.data || []).map((p) => ({
         key: `p-${p.id}`,
         at: p.created_at,
@@ -119,7 +139,7 @@ export default function RecentChanges() {
         detail: '',
         applied: p.status === 'accepted',
       }))
-      setItems([...editRows, ...proposalRows, ...newsRows(since)].sort((a, b) => (a.at < b.at ? 1 : -1)))
+      setItems([...editRows, ...eventRows, ...proposalRows, ...newsRows(since)].sort((a, b) => (a.at < b.at ? 1 : -1)))
     })
     return () => {
       alive = false
