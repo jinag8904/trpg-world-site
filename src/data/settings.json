@@ -41,5 +41,9 @@
     "외면",
     "내면",
     "연관 자료"
-  ]
+  ],
+  "quizRankingTop": 10,
+  "quizCommentsPerPage": 20,
+  "quizCommentMaxLength": 200,
+  "quizCommentCooldownSeconds": 30
 }

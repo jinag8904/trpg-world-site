@@ -60,6 +60,7 @@
 - 인적사항 출제 범위는 `settings.json`의 `quizProfileFields`(취미·버릇이 둘 다 있는 인물만 냄), 문제 수 `quizCounts`, 테마곡 듣는 초 `quizSongSeconds`.
 - 금주의 질문 답 주제는 질문이 많이 모일 때까지 가려 둠(2026-12-10, `src/lib/quiz.js` TOPICS에서 주석 처리). 금주의 질문 답 문제는 지난 주 답만 쓴다. 누구 답인지는 창고가 가리고, 답을 낸 뒤에만 알려 준다(지난 답은 원래 진만 보므로).
 - 정답: 전체 이름·약칭·원어 이름·다른 인물과 겹치지 않는 이름 낱말 하나, 띄어쓰기 무시. 설정의 `quizSurnameNames`(성+이름으로 나뉘는 인물, 진이 적음)에 있는 인물은 첫 글자를 뺀 이름(한동우 → 동우)도 이름 낱말로 치고, 문제 글에서도 가린다. 상위 %는 같은 주제끼리 맞힌 비율로 비교.
+- 순위·댓글: `supabase/quiz_social.sql`(표 `quiz_rankings`·`quiz_comments`, 함수 `submit_quiz_ranking`). 결과 화면에서 닉네임을 적어 올린다(로그인 없이). 주제·문제 수(10·20·전부)마다 따로, 닉네임마다 최고 기록 하나, 맞힌 수 순·같으면 먼저 올린 사람. 댓글은 주제마다 시작 화면 아래, 쪽 번호로 나눔. 지우기는 진만(순위 줄·댓글 옆 [지우기]). 설정: `quizRankingTop`·`quizCommentsPerPage`·`quizCommentMaxLength`·`quizCommentCooldownSeconds`(같은 브라우저에서 다시 쓰기까지 초). 점수는 브라우저가 보내는 값이라 위조 가능 — 이상한 기록은 진이 지운다.
 
 ## 사건 편집 (진만)
 - `supabase/event_edits.sql`을 SQL Editor에서 실행해 둔다(2026-12-09 실행함). 테이블 `event_edits`, 저장 `save_event_edit`(관리자만), 검증 `mark_event_edits_verified`.

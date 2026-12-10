@@ -10,7 +10,7 @@ const ALL = '전체'
 // '시스템상'은 사실상 무소속이지만 규칙상 유파가 있는 닌자(나루세·치즈루·이츠와리)다.
 const GROUPS = [
   { id: 'ninja', label: '닌자', match: (c) => /닌자 세력|시스템상/.test(c.affiliation || '') },
-  { id: 'esper', label: '이능력자', match: (c) => (c.affiliation || '').includes('이능력자') },
+  { id: 'esper', label: '이능력자', match: (c) => (c.affiliation || '').includes('사신 연합') },
   { id: 'dosa', label: '도사', match: (c) => (c.affiliation || '').includes('도사') },
   { id: 'agon', label: '아곤', match: (c) => c.session === '아곤' },
 ]
