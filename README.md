@@ -47,6 +47,13 @@
 - 로그인한 창작자가 자기 캐릭터마다 답 하나(200자, `weeklyAnswerMaxLength` / DB `private.settings`의 `weekly_answer_max_length`). 그 주 안에는 고치고 지울 수 있다.
 - 이번 주 답만 누구나 보고, 지난 답은 관리자만 본다(나중에 "누구 답일까?" 퀴즈에 쓴다). 답은 프로필에 기록하지 않는다.
 
+## 완성 표시
+
+- 인물 목록 카드 오른쪽 위와 프로필 이름 위에 동그라미 ✓. 은색 = `completeBasicFields`(한 줄 소개·대사·인적사항 일곱 줄)를 다 채움, 금색 = 거기에 `completeAllFields`(소속·능력·배경 이야기·외면·내면·연관 자료)까지 다 채움. 두 목록은 `src/data/settings.json`.
+- 자동 판정: 비어 있거나 [미정]이 남은 칸은 안 채운 것으로 친다. 사이트 편집 모드로 고친 값(검증 전)도 바로 반영한다(`src/lib/completeness.js`).
+- 진이 승인한 인물에게만 붙는다. 진이 로그인하면 프로필 이름 위에 설정 줄(표시 없음·은색·금색)이 보인다. 자동 판정보다 높은 단계는 고를 수 없다. 승인은 창고 `character_badges`(`supabase/character_badges.sql`).
+- 사이트에 보이는 단계 = 승인한 단계와 자동 판정 중 낮은 쪽. 승인한 뒤 칸이 비면 그동안 숨겨지고, 다시 채우면 다시 보인다.
+
 ## 퀴즈
 - `supabase/quiz.sql`을 SQL Editor에서 실행해 둔다(2026-12-10 실행함). 점수 표 `quiz_results`, 함수 `quiz_answer_questions`·`check_quiz_answer`·`save_quiz_result`.
 - 메뉴 "퀴즈"(`#/quiz`, 주제별 `#/quiz/:topic`). 주제: 금주의 질문 답(answer)·대사(quote)·인적사항(profile)·사상/신념(belief)·테마곡(theme_song)·종합(mixed). 로그인 없이 누구나 풀고 점수는 모두 쌓는다.

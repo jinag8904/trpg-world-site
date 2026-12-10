@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation, shortNameOf, imageSrc, centerOnFace } from '../lib/world.js'
@@ -11,6 +11,8 @@ import { useEditedCharacter, useEditedCharacters, factKeyOf } from '../lib/chara
 import UserQuestions from '../components/UserQuestions.jsx'
 import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
 import { EditDot, useCharacterEditForm, EditTopFields, EditSections, EditRelations, EditBar } from '../components/CharacterEditor.jsx'
+import { completenessOf, shownLevelOf, useCompleteBadges } from '../lib/completeness.js'
+import CompleteBadge, { CompleteBadgeAdmin } from '../components/CompleteBadge.jsx'
 
 // 편집 상태에서 탭마다 보이는 긴 칸
 const PROFILE_EDIT_KEYS = ['소속', '능력', '외면', '내면', '연관 자료']
@@ -43,7 +45,33 @@ export default function CharacterDetailPage() {
   const [params, setParams] = useSearchParams()
   // 사이트에서 고친 칸(검증 전)을 파일 내용 위에 덮은 인물 자료
   const { character, values, base, dotKeys, history } = useEditedCharacter(characterBySlug(slug))
-  const { canModerate } = useAuth()
+
+  // 테마곡을 틀면 이름 쪽에 영상 칸·소리 막대가 생겨 머리 영역이 길어지고, 머리 영역에 맞춰 늘어나는 그림도 커진다.
+  // 그래서 이 인물의 곡이 나오는 동안은 그림을 '영상 칸이 없을 때의 머리 높이'에 묶는다(.is-art-locked).
+  // 그 높이 = 지금 머리 높이 − 영상 칸·소리 막대가 차지한 높이 (머리 영역의 최소 높이보다 작아지지는 않음).
+  // 지금 모습에서 바로 계산하므로, 곡이 나오는 채로 이 페이지에 들어와도 맞는다.
+  const songHere = useThemeSong()?.current?.slug === slug
+  const heroRef = useRef(null)
+  const [artLock, setArtLock] = useState(0)
+  useLayoutEffect(() => {
+    const el = heroRef.current
+    if (!el || !songHere) { setArtLock(0); return }
+    const measure = () => {
+      // 곡이 없을 때 테마곡 칸에는 버튼 줄만 있으므로, 테마곡 칸 높이에서 버튼 줄 높이를 뺀 만큼이 늘어난 높이다.
+      const box = el.querySelector('.theme-song')
+      const buttons = box?.querySelector('.theme-song-buttons')
+      const extra = box && buttons ? box.offsetHeight - buttons.offsetHeight : 0
+      const minHeight = parseFloat(getComputedStyle(el).minHeight) || 0
+      setArtLock(Math.round(Math.max(minHeight, el.offsetHeight - extra)))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [songHere, slug])
+  const { canModerate, isAdmin } = useAuth()
+  // 완성 표시: 진이 승인한 단계(창고)와 자동 판정
+  const { bySlug: approvedBySlug } = useCompleteBadges()
   const [editing, setEditing] = useState(false)
   const ed = useCharacterEditForm({ character, values, base, onSaved: () => setEditing(false) })
   // 다른 인물 페이지로 가면 편집 상태를 닫는다.
@@ -65,6 +93,7 @@ export default function CharacterDetailPage() {
     )
   }
 
+  const autoLevel = completenessOf(character, values)
   const hit = colorForAffiliation(character.affiliation)
   // 맨 위를 칠하는 색: 인물 파일의 테마색 → 소속 세력 색 → 기본 보라. 밝은 색이면 글자를 진하게 바꾼다.
   const heroColor = character.themeColor || hit?.colors.stroke || HERO_DEFAULT
@@ -96,7 +125,7 @@ export default function CharacterDetailPage() {
     <ThreadProvider pageFile={file}>
     <section className="page character" style={style}>
       <Link to="/characters" className="char-back"><span aria-hidden="true">◀</span>목록으로</Link>
-      <header className="char-hero">
+      <header ref={heroRef} className={artLock ? 'char-hero is-art-locked' : 'char-hero'} style={artLock ? { '--art-h': `${artLock}px` } : undefined}>
         {/* 그림 뒤의 큰 테마색 마름모 (장식, 사이트 로고 ◆에서 따옴) */}
         <div className={character.illustration ? 'char-shape-wrap has-art' : 'char-shape-wrap'} aria-hidden="true">
           <div className="char-shape" />
@@ -112,6 +141,8 @@ export default function CharacterDetailPage() {
           )}
         </div>
         <div className="char-hero-text">
+          {isAdmin && <CompleteBadgeAdmin slug={character.slug} approved={approvedBySlug[character.slug]} auto={autoLevel} />}
+          <CompleteBadge level={shownLevelOf(approvedBySlug[character.slug], autoLevel)} withLabel className="char-name-complete" />
           <h1 className="char-name-title">
             {nameWords.length > 0 && <span className="char-name-first">{nameWords.join(' ')}</span>}
             <span className="char-name-last">{nameLast}</span>

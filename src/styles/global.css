@@ -484,6 +484,12 @@ img { max-width: 100%; }
 .char-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; animation: art-float 7s ease-in-out 1.2s infinite alternate; }
 .char-art.is-placeholder { width: min(44%, 400px); right: 9%; top: 14%; opacity: 0.75; }
 .char-art.is-placeholder img { object-fit: contain; object-position: 50% 100%; }
+/* 테마곡을 틀면 이름 쪽에 영상 칸이 생겨 머리 영역이 길어진다. 그동안은 그림·마름모를 틀기 전 높이(--art-h)에 묶어 커지지 않게 한다. */
+@media (min-width: 641px) {
+  .char-hero.is-art-locked .char-shape-wrap { bottom: auto; height: var(--art-h); }
+  .char-hero.is-art-locked .char-art { bottom: auto; height: var(--art-h); }
+  .char-hero.is-art-locked .char-art.is-placeholder { top: calc(var(--art-h) * 0.14); height: calc(var(--art-h) * 0.86); }
+}
 
 .char-hero-text { position: relative; display: flex; flex-direction: column; gap: 14px; max-width: min(520px, 50%); min-width: 0; }
 .char-name-title { margin: 0; display: flex; flex-direction: column; font-size: clamp(42px, 7vw, 84px); font-weight: 500; line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
@@ -1836,7 +1842,10 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .quiz-facts dt { font-size: 13px; color: var(--muted); }
 .quiz-facts dd { margin: 0; font-size: 18px; color: var(--strong); }
 .quiz-song { display: flex; align-items: center; gap: 12px; }
-.quiz-song-frame { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; }
+/* 영상 창: 평소에는 1px로 숨기고, 광고를 기다리는 동안에는 오른쪽 아래 귀퉁이([건너뛰기] 자리)만 보여 준다 */
+.quiz-song-window { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.quiz-song-window.is-corner { position: relative; width: 220px; height: 90px; margin-top: 10px; opacity: 1; pointer-events: auto; border-radius: 8px; background: #000; }
+.quiz-song-frame { position: absolute; right: 0; bottom: 0; width: 480px; height: 270px; border: 0; }
 .quiz-song-title { margin: 12px 0 0; font-weight: 600; color: var(--accent); }
 .quiz-answer { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .quiz-answer input { flex: 1 1 200px; min-width: 0; padding: 10px 14px; font: inherit; font-size: 16px; color: var(--strong); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
@@ -1853,3 +1862,23 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .quiz-rank { margin: 8px 0 26px; font-size: 18px; color: var(--soft); min-height: 1.6em; }
 .quiz-rank strong { color: var(--accent); font-size: 24px; }
 .quiz-result-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* 정보를 다 채운 인물 표시: 은색(기본 정보 완성)·금색(모든 정보 완성) 동그라미 ✓ */
+.complete-mark { display: inline-flex; align-items: center; gap: 8px; }
+.complete-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-family: var(--font-body, inherit); font-size: 13px; font-weight: 800; line-height: 1; letter-spacing: 0; flex: none; }
+.complete-badge.is-basic { background: #c9ccd6; color: #2c2e36; }
+.complete-badge.is-all { background: #e0a84e; color: #3a2a0c; }
+.complete-label { padding: 2px 9px; border-radius: 999px; font-family: var(--font-body, inherit); font-size: 12px; font-weight: 700; letter-spacing: 0; line-height: 1.6; white-space: nowrap; }
+.complete-label.is-basic { background: color-mix(in srgb, #c9ccd6 22%, transparent); color: var(--fg); }
+.complete-label.is-all { background: color-mix(in srgb, #e0a84e 24%, transparent); color: var(--accent); }
+.char-card-complete { position: absolute; top: 7px; right: 7px; z-index: 1; }
+.char-name-complete { align-self: flex-start; margin-bottom: -6px; }
+/* 진만 보는 완성 표시 설정 줄(프로필 이름 위) */
+.complete-admin { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; align-self: flex-start; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
+.complete-admin-title { font-weight: 700; color: var(--fg); }
+.complete-admin-buttons { display: inline-flex; gap: 4px; }
+.complete-admin-button { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.complete-admin-button.is-on { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 700; }
+.complete-admin-button:disabled { opacity: 0.4; cursor: not-allowed; }
+.complete-admin-note { font-size: 12px; }
+.complete-admin-note.is-error { color: #E24B4A; }

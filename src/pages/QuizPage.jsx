@@ -215,59 +215,91 @@ function QuestionView({ question, reveal }) {
 
 // 테마곡 듣기: 영상은 숨기고 처음부터 SONG_SECONDS초만 들려준다. 다시 누르면 처음부터.
 // 사이트 테마곡 플레이어와 같은 방식: 소리 없이 시작했다가 준비되면 음량을 맞추고 소리를 켠다(자동 재생 막힘 피하기).
+// 테마곡 문제: 영상은 숨기고 소리만 들려준다.
+// 광고가 붙은 곡이면 광고 동안은 소리를 끄고 기다린다. 광고 동안에는 곡의 재생 시간이 0초에 머물러서, 시간이 흐르기 시작하면 곡이 시작된 것으로 본다.
+// 광고를 넘길 수 있게, 기다리는 동안 영상 창의 오른쪽 아래 귀퉁이(유튜브의 [건너뛰기] 버튼 자리)만 보여 준다.
+const AD_CORNER_DELAY = 2000 // 이만큼 기다려도 곡이 시작되지 않으면 광고로 보고 귀퉁이를 보여 준다(ms)
+const WAIT_LIMIT = 120000 // 이만큼 기다려도 곡이 시작되지 않으면 그만둔다(ms)
+
 function SongPlayer({ videoId }) {
   const song = useThemeSong()
   const [playCount, setPlayCount] = useState(0)
-  const [playing, setPlaying] = useState(false)
+  const [phase, setPhase] = useState('off') // off | waiting | playing
+  const [showCorner, setShowCorner] = useState(false)
   const frame = useRef(null)
   const volume = song?.volume ?? 50
 
   useEffect(() => {
     if (!playCount) return
     let ready = false
+    let started = false
+    let stopTimer = null
     const command = (func, args = []) => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
     const onMessage = (e) => {
-      if (ready || e.source !== frame.current?.contentWindow) return
+      if (e.source !== frame.current?.contentWindow) return
       let data
       try { data = JSON.parse(e.data) } catch { return }
       if (data.event !== 'onReady' && data.event !== 'infoDelivery') return
-      ready = true
-      command('setVolume', [volume])
-      command(volume === 0 ? 'mute' : 'unMute')
+      if (!ready) {
+        ready = true
+        // 소리 끄기·켜기(mute)는 누른 직후에만 브라우저가 허락하므로, 지금 소리를 켜 두고 크기만 0으로 둔다. 곡이 시작되면 크기를 올린다.
+        // 소리를 켜면 유튜브가 크기를 예전 값으로 되돌리므로, 켠 다음에 크기를 0으로 맞춘다.
+        if (volume > 0) command('unMute')
+        command('setVolume', [0])
+      }
+      const time = Number(data.info?.currentTime)
+      if (!started && time > 0.2) {
+        started = true
+        command('setVolume', [volume])
+        setShowCorner(false)
+        setPhase('playing')
+        stopTimer = setTimeout(() => setPhase('off'), (SONG_SECONDS - time) * 1000 + 1000)
+      }
     }
     window.addEventListener('message', onMessage)
-    const timer = setTimeout(() => setPlaying(false), SONG_SECONDS * 1000 + 1500)
+    const cornerTimer = setTimeout(() => { if (!started) setShowCorner(true) }, AD_CORNER_DELAY)
+    const giveUp = setTimeout(() => { if (!started) setPhase('off') }, WAIT_LIMIT)
     return () => {
       window.removeEventListener('message', onMessage)
-      clearTimeout(timer)
+      clearTimeout(cornerTimer)
+      clearTimeout(giveUp)
+      clearTimeout(stopTimer)
     }
   }, [playCount, volume])
 
   function play() {
     song?.stop?.() // 다른 테마곡이 재생 중이면 멈춘다
-    setPlaying(true)
+    setShowCorner(false)
+    setPhase('waiting')
     setPlayCount((n) => n + 1)
   }
 
   const onFrameLoad = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*')
+  const on = phase !== 'off'
   return (
-    <div className="quiz-song">
-      <button type="button" className="button primary quiz-song-play" onClick={play}>
-        {playing ? '↻ 처음부터 다시' : playCount ? '▶ 다시 듣기' : '▶ 듣기'}
-      </button>
-      <span className="muted">{SONG_SECONDS}초</span>
-      {playing && (
-        <iframe
-          key={playCount}
-          ref={frame}
-          onLoad={onFrameLoad}
-          className="quiz-song-frame"
-          src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&enablejsapi=1&start=0&end=${SONG_SECONDS}&controls=0&origin=${encodeURIComponent(window.location.origin)}`}
-          title="테마곡 문제"
-          allow="autoplay; encrypted-media"
-          tabIndex={-1}
-          aria-hidden="true"
-        />
+    <div className="quiz-song-box">
+      <div className="quiz-song">
+        <button type="button" className="button primary quiz-song-play" onClick={play}>
+          {on ? '↻ 처음부터 다시' : playCount ? '▶ 다시 듣기' : '▶ 듣기'}
+        </button>
+        <span className="muted">
+          {phase === 'waiting' && showCorner ? '광고가 끝나면 재생됩니다. [건너뛰기]가 보이면 눌러 주세요.' : `${SONG_SECONDS}초`}
+        </span>
+      </div>
+      {on && (
+        <div className={showCorner && phase === 'waiting' ? 'quiz-song-window is-corner' : 'quiz-song-window'}>
+          <iframe
+            key={playCount}
+            ref={frame}
+            onLoad={onFrameLoad}
+            className="quiz-song-frame"
+            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&enablejsapi=1&start=0&end=${SONG_SECONDS}&controls=0&origin=${encodeURIComponent(window.location.origin)}`}
+            title="테마곡 문제"
+            allow="autoplay; encrypted-media"
+            tabIndex={showCorner && phase === 'waiting' ? 0 : -1}
+            aria-hidden={showCorner && phase === 'waiting' ? undefined : 'true'}
+          />
+        </div>
       )}
     </div>
   )
