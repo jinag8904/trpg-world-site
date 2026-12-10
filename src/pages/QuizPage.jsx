@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { imageSrc, centerOnFace, shortNameOf } from '../lib/world.js'
-import { useThemeSong } from '../lib/themeSong.jsx'
+import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
 import { topicOf, useQuizPools, buildNameIndex, guessSlug, shuffle, QUIZ_COUNTS, SONG_SECONDS } from '../lib/quiz.js'
 import { sizeOf, submitRanking, savedNickname, rememberNickname, NICKNAME_MAX_LENGTH } from '../lib/quizSocial.js'
 import QuizRanking from '../components/QuizRanking.jsx'
@@ -223,86 +223,166 @@ function QuestionView({ question, reveal }) {
 // 테마곡 문제: 영상은 숨기고 소리만 들려준다.
 // 광고가 붙은 곡이면 광고 동안은 소리를 끄고 기다린다. 광고 동안에는 곡의 재생 시간이 0초에 머물러서, 시간이 흐르기 시작하면 곡이 시작된 것으로 본다.
 // 광고를 넘길 수 있게, 기다리는 동안 영상 창의 오른쪽 아래 귀퉁이(유튜브의 [건너뛰기] 버튼 자리)만 보여 준다.
-const AD_CORNER_DELAY = 2000 // 이만큼 기다려도 곡이 시작되지 않으면 광고로 보고 귀퉁이를 보여 준다(ms)
+const AD_NOTE_DELAY = 2000 // 이만큼 기다려도 곡이 시작되지 않으면 광고로 보고 안내 문구를 띄운다(ms)
+// 건너뛰기 귀퉁이는 광고의 '○초 후에 건너뛸 수 있습니다' 카운트다운(5초)이 끝난 뒤에 보여 준다.
+// 카운트다운 동안에는 건너뛰기 자리에 곡 영상 썸네일이 붙어 나와서 답이 드러난다(진이 본 화면, 2026-12-11).
+const AD_CORNER_DELAY = 7000 // 누른 때부터(ms)
+const AD_SKIP_WAIT = 5500 // 광고를 알아챈 때부터(ms)
 const WAIT_LIMIT = 120000 // 이만큼 기다려도 곡이 시작되지 않으면 그만둔다(ms)
 
 function SongPlayer({ videoId }) {
   const song = useThemeSong()
-  const [playCount, setPlayCount] = useState(0)
+  const [loaded, setLoaded] = useState(false) // 영상 칸을 한 번 만들면 이 문제가 끝날 때까지 둔다(다시 듣기 때 다시 불러오면 광고가 또 나온다)
   const [phase, setPhase] = useState('off') // off | waiting | playing
-  const [showCorner, setShowCorner] = useState(false)
+  const [adStage, setAdStage] = useState('none') // none | note(안내 문구) | corner(문구 + 건너뛰기 귀퉁이)
   const frame = useRef(null)
   const volume = song?.volume ?? 50
+  const volumeRef = useRef(volume) // 유튜브 소식을 받는 쪽이 늘 지금 음량을 쓰게
+  volumeRef.current = volume
+  // 유튜브 소식을 받는 쪽과 버튼이 함께 쓰는 상태
+  const st = useRef({ ready: false, playing: false, awaitStart: false, contentDuration: 0, nowDuration: 0, nowVideoId: videoId, timers: [] })
+
+  const command = (func, args = []) => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
+  const clearTimers = () => {
+    st.current.timers.forEach(clearTimeout)
+    st.current.timers = []
+  }
+  // 누를 때마다: 곡이 2초 안에 시작되지 않으면 광고로 보고 귀퉁이, 2분이 지나도 안 되면 그만둔다.
+  const armTimers = () => {
+    clearTimers()
+    st.current.timers.push(
+      setTimeout(() => { if (!st.current.playing) setAdStage((v) => (v === 'none' ? 'note' : v)) }, AD_NOTE_DELAY),
+      // 광고를 알아채지 못했을 때만 쓴다(알아챘으면 광고 시작부터 AD_SKIP_WAIT 뒤에 보인다)
+      setTimeout(() => { if (!st.current.playing && !st.current.adTimer) setAdStage('corner') }, AD_CORNER_DELAY),
+      setTimeout(() => { if (!st.current.playing) setPhase('off') }, WAIT_LIMIT),
+    )
+  }
 
   useEffect(() => {
-    if (!playCount) return
-    let ready = false
-    let started = false
-    let stopTimer = null
-    const command = (func, args = []) => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
+    if (!loaded) return
+    const s = st.current
+    const toAd = () => {
+      s.playing = false
+      command('setVolume', [0])
+      if (!s.adTimer) {
+        setAdStage((v) => (v === 'none' ? 'note' : v))
+        s.adTimer = setTimeout(() => { if (!s.playing) setAdStage('corner') }, AD_SKIP_WAIT)
+      }
+      setPhase('waiting')
+    }
     const onMessage = (e) => {
       if (e.source !== frame.current?.contentWindow) return
       let data
       try { data = JSON.parse(e.data) } catch { return }
-      if (data.event !== 'onReady' && data.event !== 'infoDelivery') return
-      if (!ready) {
-        ready = true
+      if (!['initialDelivery', 'onReady', 'infoDelivery'].includes(data.event)) return
+      const info = data.info || {}
+      if (!s.ready && data.event !== 'initialDelivery') {
+        s.ready = true
         // 소리 끄기·켜기(mute)는 누른 직후에만 브라우저가 허락하므로, 지금 소리를 켜 두고 크기만 0으로 둔다. 곡이 시작되면 크기를 올린다.
         // 소리를 켜면 유튜브가 크기를 예전 값으로 되돌리므로, 켠 다음에 크기를 0으로 맞춘다.
-        if (volume > 0) command('unMute')
+        if (volumeRef.current > 0) command('unMute')
         command('setVolume', [0])
       }
-      const time = Number(data.info?.currentTime)
-      if (!started && time > 0.2) {
-        started = true
-        command('setVolume', [volume])
-        setShowCorner(false)
+      const duration = Number(info.progressState?.duration ?? info.duration)
+      if (duration > 0) {
+        if (data.event === 'initialDelivery' && !s.contentDuration) s.contentDuration = duration
+        s.nowDuration = duration
+      }
+      if (info.videoData?.video_id) s.nowVideoId = info.videoData.video_id
+      // 광고를 가르는 법: 광고가 돌면 유튜브가 알려 주는 길이(와 영상 번호)가 광고 것으로 바뀐다.
+      const isAd = s.nowVideoId !== videoId || (s.contentDuration > 0 && s.nowDuration > 0 && Math.abs(s.nowDuration - s.contentDuration) > 2)
+      if (isAd) {
+        if (s.playing || !s.adTimer) toAd()
+        return
+      }
+      const time = Number(info.currentTime)
+      if (!Number.isFinite(time)) return
+      // 다시 듣기로 처음으로 돌린 직후에는 예전 재생 시간이 한두 번 더 올 수 있어서, 처음 근처로 온 것을 본 뒤부터 센다.
+      if (s.awaitStart) {
+        if (time > 2) return
+        s.awaitStart = false
+      }
+      if (!s.playing && time > 0.2) {
+        s.playing = true
+        command('setVolume', [volumeRef.current])
+        clearTimeout(s.adTimer)
+        s.adTimer = null
+        setAdStage('none')
         setPhase('playing')
-        stopTimer = setTimeout(() => setPhase('off'), (SONG_SECONDS - time) * 1000 + 1000)
+        clearTimers()
+        s.timers.push(setTimeout(() => setPhase('off'), (SONG_SECONDS - time) * 1000 + 2000))
+      }
+      if (s.playing && (info.playerState === 0 || time >= SONG_SECONDS)) {
+        s.playing = false
+        clearTimers()
+        command('pauseVideo')
+        setPhase('off')
       }
     }
     window.addEventListener('message', onMessage)
-    const cornerTimer = setTimeout(() => { if (!started) setShowCorner(true) }, AD_CORNER_DELAY)
-    const giveUp = setTimeout(() => { if (!started) setPhase('off') }, WAIT_LIMIT)
     return () => {
       window.removeEventListener('message', onMessage)
-      clearTimeout(cornerTimer)
-      clearTimeout(giveUp)
-      clearTimeout(stopTimer)
+      clearTimers()
+      clearTimeout(s.adTimer)
+      s.adTimer = null
     }
-  }, [playCount, volume])
+  }, [loaded, videoId])
+
+  // 음량 막대를 움직이면: 곡이 나오는 중이면 바로 그 크기로(광고 중에는 0으로 두었다가 곡이 시작될 때 올린다)
+  const changeVolume = (v) => {
+    song?.setVolume?.(v)
+    if (!st.current.playing) return
+    if (v > 0) command('unMute')
+    command('setVolume', [v])
+  }
 
   function play() {
     song?.stop?.() // 다른 테마곡이 재생 중이면 멈춘다
-    setShowCorner(false)
+    const s = st.current
+    clearTimeout(s.adTimer)
+    s.adTimer = null
+    setAdStage('none')
     setPhase('waiting')
-    setPlayCount((n) => n + 1)
+    armTimers()
+    if (!loaded) {
+      setLoaded(true)
+      return
+    }
+    // 이미 불러온 영상은 처음으로 돌려 다시 튼다(광고가 다시 붙지 않게)
+    s.playing = false
+    s.awaitStart = true
+    command('setVolume', [0])
+    if (volumeRef.current > 0) command('unMute')
+    command('seekTo', [0, true])
+    command('playVideo')
   }
 
   const onFrameLoad = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*')
   const on = phase !== 'off'
+  const corner = adStage === 'corner' && phase === 'waiting'
+  const note = adStage !== 'none' && phase === 'waiting'
   return (
     <div className="quiz-song-box">
       <div className="quiz-song">
         <button type="button" className="button primary quiz-song-play" onClick={play}>
-          {on ? '↻ 처음부터 다시' : playCount ? '▶ 다시 듣기' : '▶ 듣기'}
+          {on ? '↻ 처음부터 다시' : loaded ? '▶ 다시 듣기' : '▶ 듣기'}
         </button>
         <span className="muted">
-          {phase === 'waiting' && showCorner ? '광고가 끝나면 재생됩니다. [건너뛰기]가 보이면 눌러 주세요.' : `${SONG_SECONDS}초`}
+          {corner ? '광고가 끝나면 재생됩니다. [건너뛰기]가 보이면 눌러 주세요.' : note ? '광고가 끝나면 재생됩니다.' : `${SONG_SECONDS}초`}
         </span>
+        {song?.setVolume && <VolumeBar volume={volume} onChange={changeVolume} />}
       </div>
-      {on && (
-        <div className={showCorner && phase === 'waiting' ? 'quiz-song-window is-corner' : 'quiz-song-window'}>
+      {loaded && (
+        <div className={corner ? 'quiz-song-window is-corner' : 'quiz-song-window'}>
           <iframe
-            key={playCount}
             ref={frame}
             onLoad={onFrameLoad}
             className="quiz-song-frame"
             src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&enablejsapi=1&start=0&end=${SONG_SECONDS}&controls=0&origin=${encodeURIComponent(window.location.origin)}`}
             title="테마곡 문제"
             allow="autoplay; encrypted-media"
-            tabIndex={showCorner && phase === 'waiting' ? 0 : -1}
-            aria-hidden={showCorner && phase === 'waiting' ? undefined : 'true'}
+            tabIndex={corner ? 0 : -1}
+            aria-hidden={corner ? undefined : 'true'}
           />
         </div>
       )}

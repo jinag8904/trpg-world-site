@@ -1,5 +1,5 @@
 -- 세계관 파일에서 자동으로 만든 캐릭터 목록. 직접 고치지 말고 npm run data로 다시 만든다.
--- 만든 때: 2026-12-10T16:53:41.514Z
+-- 만든 때: 2026-12-10T17:29:39.957Z
 -- Supabase SQL Editor에 통째로 붙여 넣고 Run 한다.
 begin;
 insert into public.characters (slug, name, creator_name) values
