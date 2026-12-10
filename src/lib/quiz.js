@@ -38,12 +38,21 @@ export const fieldLabel = (key) => key.replace(/\s*\([^)]*\)/g, '').trim()
 // 띄어쓰기·마침표·가운뎃점을 빼고 소문자로 맞춘다.
 const norm = (s) => String(s || '').replace(/[\s.·・]/g, '').toLowerCase()
 
+// 성+이름으로 나뉘는 인물(진이 설정 파일에 적음). 붙여 쓴 한글 이름(예: 한동우)이면 첫 글자를 뺀 이름(동우)도 이름 낱말로 친다.
+const SURNAME_NAMES = new Set(Array.isArray(settings.quizSurnameNames) ? settings.quizSurnameNames : [])
+const givenNameOf = (name) => {
+  const n = String(name || '').trim()
+  return SURNAME_NAMES.has(n) && /^[가-힣]{3,}$/.test(n) ? n.slice(1) : ''
+}
+// 이름 낱말: 띄어쓰기로 나눈 낱말 + 성을 뺀 이름
+const nameWordsOf = (name) => [...String(name || '').split(/\s+/), givenNameOf(name)].filter(Boolean)
+
 // 정답으로 치는 이름 목록을 만든다: 전체 이름·약칭·원어 이름과 이름 낱말 하나.
 // 다른 인물과 겹치는 낱말(예: 헤비하라, 에네오르)은 정답으로 치지 않는다. 전체 이름·약칭·원어 이름은 겹쳐도 그 인물 것으로 친다.
 export function buildNameIndex(characters, shortNameOf) {
   const words = new Map() // 낱말 → 그 낱말을 가진 인물 slug 모음
   for (const c of characters) {
-    for (const w of String(c.name || '').split(/\s+/)) {
+    for (const w of nameWordsOf(c.name)) {
       const k = norm(w)
       if (!k) continue
       if (!words.has(k)) words.set(k, new Set())
@@ -71,7 +80,7 @@ export const guessSlug = (index, input) => index.get(norm(input)) || null
 // 글 속 그 인물의 이름(전체 이름·이름 낱말·약칭·원어 이름)을 ○○로 가린다. 긴 것부터 바꾼다.
 export function maskName(text, character, shortNameOf) {
   if (!text || !character) return text || ''
-  const names = new Set([character.name, ...String(character.name || '').split(/\s+/), shortNameOf(character), character.nativeName])
+  const names = new Set([character.name, ...nameWordsOf(character.name), shortNameOf(character), character.nativeName])
   const list = [...names].map((n) => String(n || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length)
   let out = text
   for (const n of list) {

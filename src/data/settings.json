@@ -2,7 +2,25 @@
   "recentDays": 7,
   "recentInitialRows": 5,
   "weeklyAnswerMaxLength": 200,
-  "quizProfileFields": ["취미", "버릇", "성별(여/남)"],
-  "quizCounts": [10, 20],
-  "quizSongSeconds": 15
+  "quizProfileFields": [
+    "취미",
+    "버릇",
+    "성별(여/남)"
+  ],
+  "quizCounts": [
+    10,
+    20
+  ],
+  "quizSongSeconds": 15,
+  "quizSurnameNames": [
+    "인세인",
+    "유세현",
+    "윤동원",
+    "한동우",
+    "백복실",
+    "구설수",
+    "진사월",
+    "한찬혁",
+    "이해리"
+  ]
 }
