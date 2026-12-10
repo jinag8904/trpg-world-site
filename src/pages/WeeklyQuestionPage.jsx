@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
-import world, { characterBySlug, colorForAffiliation, imageSrc, centerOnFace, shortNameOf } from '../lib/world.js'
+import { colorForAffiliation, imageSrc, centerOnFace, shortNameOf } from '../lib/world.js'
+import { useEditedCharacters } from '../lib/characterEdits.jsx'
 import settings from '../data/settings.json'
 
 // 금주의 질문: 이번 주 질문, 내 캐릭터로 답 쓰기, 이번 주 답 목록.
@@ -68,10 +69,13 @@ export default function WeeklyQuestionPage() {
   const { round, answers, failed, reload } = useWeeklyQuestion()
   const { member, nameOf } = useAuth()
   const location = useLocation()
+  // 사이트 편집 모드로 고친 칸(검증 전 그림 등)을 덮은 인물 목록
+  const characters = useEditedCharacters()
+  const bySlug = useMemo(() => new Map(characters.map((c) => [c.slug, c])), [characters])
 
   const myCharacters = useMemo(
-    () => (member ? world.characters.filter((c) => c.creatorName === member.creator_name) : []),
-    [member],
+    () => (member ? characters.filter((c) => c.creatorName === member.creator_name) : []),
+    [member, characters],
   )
 
   return (
@@ -103,7 +107,7 @@ export default function WeeklyQuestionPage() {
           {answers.length === 0 && <p className="muted">아직 답이 없습니다.</p>}
           <ul className="weekly-answers">
             {answers.map((a) => {
-              const ch = characterBySlug(a.character_slug)
+              const ch = bySlug.get(a.character_slug)
               if (!ch) console.warn('[금주의 질문] 없는 인물', a.character_slug)
               return (
                 <li key={a.id} className="weekly-answer" style={colorStyle(ch)}>
