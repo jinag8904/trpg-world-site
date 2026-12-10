@@ -3,8 +3,9 @@
 -- schema.sql, character_edits.sql을 먼저 실행해 둔 창고에서 돌린다. 여러 번 실행해도 망가지지 않는다.
 --
 -- 흐름: 진이 관리 화면에서 질문 목록을 쌓아 둔다(weekly_questions)
---       → 새 주에 누가 처음 페이지를 열면 아직 안 나온 질문 중 하나가 무작위로 그 주 질문으로 정해진다(weekly_rounds).
---         다 한 번씩 나왔으면 가장 적게 나온 질문 중에서 다시 무작위로 고른다. 바로 지난주 질문은 다른 질문이 있으면 고르지 않는다.
+--       → 새 주에 누가 처음 페이지를 열면 그 주 질문이 정해진다(weekly_rounds).
+--         진이 '다음 주 질문으로 설정'한 질문(is_next)이 있으면 그 질문이 나가고, 나간 뒤에는 표시가 풀린다.
+--         없으면 아직 안 나온 질문 중 하나를 무작위로 고른다. 다 한 번씩 나왔으면 가장 적게 나온 질문 중에서 다시 무작위로 고른다. 바로 지난주 질문은 다른 질문이 있으면 고르지 않는다.
 --       → 로그인한 창작자가 자기 캐릭터마다 답 하나(weekly_answers). 그 주 안에는 고치고 지울 수 있다.
 -- 답은 이번 주 것만 누구나 본다. 지난 답은 진만 본다(나중에 "누구 답일까?" 퀴즈에서 쓴다). 답은 프로필에 기록하지 않는다.
 
@@ -18,6 +19,10 @@ create table if not exists public.weekly_questions (
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );
+
+-- 다음 주에 낼 질문 (진이 고름). 참인 질문은 하나만 있을 수 있다.
+alter table public.weekly_questions add column if not exists is_next boolean not null default false;
+create unique index if not exists weekly_questions_one_next on public.weekly_questions (is_next) where is_next;
 
 create table if not exists public.weekly_rounds (
   week_start date primary key,                        -- 그 주 월요일 날짜(한국 시간)
@@ -64,7 +69,7 @@ create policy "weekly_answers_read" on public.weekly_answers for select
 grant select on public.weekly_answers to anon, authenticated;
 grant execute on function public.current_week_start() to anon, authenticated;
 
--- 이번 주 질문을 꺼낸다. 이번 주 줄이 없으면 가장 적게 나온 질문(처음엔 안 나온 질문) 중 무작위로 하나를 골라 만든다.
+-- 이번 주 질문을 꺼낸다. 이번 주 줄이 없으면 다음 주 질문으로 설정한 질문(is_next)을, 그것이 없으면 가장 적게 나온 질문(처음엔 안 나온 질문) 중 무작위로 하나를 골라 만든다.
 -- 바로 지난주 질문은 다른 질문이 있으면 고르지 않는다. 질문 목록이 비어 있으면 아무것도 돌려주지 않는다.
 create or replace function public.current_weekly_question()
 returns setof public.weekly_rounds language plpgsql security definer set search_path = public
@@ -84,13 +89,14 @@ begin
     from public.weekly_questions q
     left join public.weekly_rounds r on r.question_id = q.id
     group by q.id
-    order by (q.id is not distinct from v_last_id), count(r.week_start), random()
+    order by q.is_next desc, (q.id is not distinct from v_last_id), count(r.week_start), random()
     limit 1;
 
     if v_next.id is not null then
       insert into public.weekly_rounds (week_start, question_id, question_body)
       values (v_week, v_next.id, v_next.body)
       on conflict (week_start) do nothing;
+      update public.weekly_questions set is_next = false where is_next;
     end if;
   end if;
   return query select * from public.weekly_rounds where week_start = v_week;

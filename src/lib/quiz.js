@@ -1,0 +1,190 @@
+import { useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabase.js'
+import { shortNameOf } from './world.js'
+import { useCharacterEdits, useEditedCharacters, overridesOf } from './characterEdits.jsx'
+import settings from '../data/settings.json'
+
+// 퀴즈: 주제별로 인물을 맞힌다. 문제 만들기, 이름 가리기, 정답 판단.
+// 금주의 질문 답 문제는 창고(supabase/quiz.sql)에서 꺼내고, 나머지는 세계관 데이터로 만든다.
+
+// 금주의 질문 답 주제는 질문이 많이 모일 때까지 가려 둔다(진, 2026-12-10). 다시 열려면 아래 줄의 주석을 푼다.
+// 목록·종합 퀴즈 모두 이 목록에 있는 주제만 쓴다.
+export const TOPICS = [
+  // { id: 'answer', label: '금주의 질문 답으로 맞히기', desc: '지난 금주의 질문에 단 답을 보고 누구의 답인지 맞힙니다.' },
+  { id: 'quote', label: '대사로 맞히기', desc: '프로필의 대사를 보고 누구의 대사인지 맞힙니다.' },
+  { id: 'profile', label: '인적사항으로 맞히기', desc: '인적사항 몇 줄을 보고 누구인지 맞힙니다.' },
+  { id: 'belief', label: '사상/신념으로 맞히기', desc: '사상/신념 한 줄을 보고 누구인지 맞힙니다.' },
+  { id: 'theme_song', label: '테마곡으로 맞히기', desc: '테마곡을 듣고 누구의 곡인지 맞힙니다.' },
+  { id: 'mixed', label: '종합', desc: '모든 주제의 문제를 섞어서 냅니다.' },
+]
+export const topicOf = (id) => TOPICS.find((t) => t.id === id) || null
+
+// 인적사항 출제 범위(진이 정함). 취미와 버릇이 둘 다 채워진 인물만 문제로 낸다.
+const PROFILE_FIELDS = Array.isArray(settings.quizProfileFields) ? settings.quizProfileFields : ['취미', '버릇', '성별(여/남)']
+const PROFILE_REQUIRED = ['취미', '버릇']
+// 시작 화면에서 고르는 문제 수('전부'는 늘 함께)
+export const QUIZ_COUNTS = (Array.isArray(settings.quizCounts) ? settings.quizCounts : [10, 20]).map(Number).filter((n) => n > 0)
+// 테마곡을 들려주는 초
+export const SONG_SECONDS = Number(settings.quizSongSeconds) > 0 ? Number(settings.quizSongSeconds) : 15
+
+const filled = (v) => {
+  const s = String(v ?? '').trim()
+  return s && !s.includes('[미정]') ? s : ''
+}
+// 화면에 보이는 칸 이름: '성별(여/남)' → '성별'
+export const fieldLabel = (key) => key.replace(/\s*\([^)]*\)/g, '').trim()
+
+// ── 이름 ──
+// 띄어쓰기·마침표·가운뎃점을 빼고 소문자로 맞춘다.
+const norm = (s) => String(s || '').replace(/[\s.·・]/g, '').toLowerCase()
+
+// 정답으로 치는 이름 목록을 만든다: 전체 이름·약칭·원어 이름과 이름 낱말 하나.
+// 다른 인물과 겹치는 낱말(예: 헤비하라, 에네오르)은 정답으로 치지 않는다. 전체 이름·약칭·원어 이름은 겹쳐도 그 인물 것으로 친다.
+export function buildNameIndex(characters, shortNameOf) {
+  const words = new Map() // 낱말 → 그 낱말을 가진 인물 slug 모음
+  for (const c of characters) {
+    for (const w of String(c.name || '').split(/\s+/)) {
+      const k = norm(w)
+      if (!k) continue
+      if (!words.has(k)) words.set(k, new Set())
+      words.get(k).add(c.slug)
+    }
+  }
+  const index = new Map() // 정답 글 → slug
+  const add = (text, slug) => {
+    const k = norm(text)
+    if (k && !index.has(k)) index.set(k, slug)
+  }
+  // 전체 이름·약칭·원어 이름을 먼저 넣어서, 낱말보다 앞선다.
+  for (const c of characters) {
+    add(c.name, c.slug)
+    add(shortNameOf(c), c.slug)
+    add(c.nativeName, c.slug)
+  }
+  for (const [k, slugs] of words) if (slugs.size === 1) add(k, [...slugs][0])
+  return index
+}
+
+// 입력한 이름 → 인물 slug (못 찾으면 null)
+export const guessSlug = (index, input) => index.get(norm(input)) || null
+
+// 글 속 그 인물의 이름(전체 이름·이름 낱말·약칭·원어 이름)을 ○○로 가린다. 긴 것부터 바꾼다.
+export function maskName(text, character, shortNameOf) {
+  if (!text || !character) return text || ''
+  const names = new Set([character.name, ...String(character.name || '').split(/\s+/), shortNameOf(character), character.nativeName])
+  const list = [...names].map((n) => String(n || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length)
+  let out = text
+  for (const n of list) {
+    // 한 글자 이름(예: 본, 앤)은 다른 낱말 속 글자(본인)까지 가리지 않게, 앞뒤에 글자가 붙지 않은 것만 가린다.
+    const re = n.length === 1 ? new RegExp(`(^|[^가-힣A-Za-z])${escapeRe(n)}(?=[^가-힣A-Za-z]|$)`, 'gi') : new RegExp(escapeRe(n), 'gi')
+    out = n.length === 1 ? out.replace(re, '$1○○') : out.replace(re, '○○')
+  }
+  return out
+}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// ── 문제 ──
+// 문제 하나: { key, type, slug?, answerId?, ... 보여 줄 재료 }
+// values(slug): 그 인물의 지금 칸 값(사이트 편집 모드로 고친 값 포함)
+
+export function quoteQuestions(characters, shortNameOf) {
+  return characters
+    .filter((c) => filled(c.quote))
+    .map((c) => ({ key: `quote-${c.slug}`, type: 'quote', slug: c.slug, text: maskName(c.quote, c, shortNameOf), reveal: c.quote }))
+}
+
+export function profileQuestions(characters, values) {
+  const out = []
+  for (const c of characters) {
+    const v = values(c.slug)
+    if (!PROFILE_REQUIRED.every((k) => filled(v[k]))) continue
+    const lines = PROFILE_FIELDS.filter((k) => filled(v[k])).map((k) => ({ label: fieldLabel(k), value: filled(v[k]) }))
+    out.push({ key: `profile-${c.slug}`, type: 'profile', slug: c.slug, lines })
+  }
+  return out
+}
+
+export function beliefQuestions(characters, values, shortNameOf) {
+  const out = []
+  for (const c of characters) {
+    const belief = filled(values(c.slug)['사상/신념'])
+    if (!belief) continue
+    out.push({ key: `belief-${c.slug}`, type: 'belief', slug: c.slug, text: maskName(belief, c, shortNameOf), reveal: belief })
+  }
+  return out
+}
+
+// 테마곡이 여러 곡이면 문제마다 한 곡을 무작위로 고른다(문제를 만들 때 고름).
+export function songQuestions(characters) {
+  return characters
+    .filter((c) => c.themeSongs?.length)
+    .map((c) => {
+      const i = Math.floor(Math.random() * c.themeSongs.length)
+      const song = c.themeSongs[i]
+      const title = song.title || (c.themeSongs.length > 1 ? `테마${i + 1}` : '테마곡')
+      return { key: `song-${c.slug}`, type: 'theme_song', slug: c.slug, videoId: song.videoId, songTitle: title }
+    })
+}
+
+// 창고에서 꺼낸 지난 금주의 질문 답 → 문제
+export const answerQuestions = (rows) =>
+  (rows || []).map((r) => ({ key: `answer-${r.id}`, type: 'answer', answerId: r.id, question: r.question_body, text: r.body }))
+
+export function shuffle(list) {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+// ── 문제 모음 ──
+// 주제마다 낼 수 있는 문제 전부. 금주의 질문 답은 창고에서 불러온다(불러오는 동안 answer는 null).
+export function useQuizPools() {
+  const characters = useEditedCharacters()
+  const { bySlug } = useCharacterEdits()
+  const [answerRows, setAnswerRows] = useState(null)
+  const [answerFailed, setAnswerFailed] = useState(false)
+
+  const answerOn = TOPICS.some((t) => t.id === 'answer')
+
+  useEffect(() => {
+    if (!answerOn) return
+    if (!supabase) {
+      setAnswerRows([])
+      return
+    }
+    let alive = true
+    supabase.rpc('quiz_answer_questions').then(({ data, error }) => {
+      if (!alive) return
+      if (error) {
+        console.warn('[퀴즈] 금주의 질문 답 문제를 불러오지 못했어요:', error)
+        setAnswerFailed(true)
+        setAnswerRows([])
+        return
+      }
+      setAnswerRows(data || [])
+    })
+    return () => {
+      alive = false
+    }
+  }, [answerOn])
+
+  return useMemo(() => {
+    const values = (slug) => {
+      const c = characters.find((x) => x.slug === slug)
+      return { ...(c?.editable || {}), ...overridesOf(bySlug[slug]) }
+    }
+    const pools = {
+      answer: !answerOn ? [] : answerRows === null ? null : answerQuestions(answerRows),
+      quote: quoteQuestions(characters, shortNameOf),
+      profile: profileQuestions(characters, values),
+      belief: beliefQuestions(characters, values, shortNameOf),
+      theme_song: songQuestions(characters),
+    }
+    // 종합: 목록에 있는 주제의 문제만 섞는다(가려 둔 주제는 빠진다).
+    pools.mixed = pools.answer === null ? null : TOPICS.filter((t) => t.id !== 'mixed').flatMap((t) => pools[t.id])
+    return { pools, characters, answerFailed }
+  }, [characters, bySlug, answerRows, answerFailed, answerOn])
+}

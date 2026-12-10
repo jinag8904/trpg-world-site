@@ -1,5 +1,8 @@
 {
   "recentDays": 7,
   "recentInitialRows": 5,
-  "weeklyAnswerMaxLength": 200
+  "weeklyAnswerMaxLength": 200,
+  "quizProfileFields": ["취미", "버릇", "성별(여/남)"],
+  "quizCounts": [10, 20],
+  "quizSongSeconds": 15
 }

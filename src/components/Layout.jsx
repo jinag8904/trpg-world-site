@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import { setTheme, useTheme } from '../lib/theme.js'
 
+// newUntil: 그 날짜(한국 시간)까지 메뉴 이름 옆에 NEW 표시를 붙인다. 날짜가 지나면 저절로 사라진다.
 const NAV = [
   { to: '/', label: '홈', end: true },
   { to: '/characters', label: '인물' },
@@ -16,7 +17,12 @@ const NAV = [
   { to: '/questions', label: '설정 채우기' },
   { to: '/proposals', label: '설정 제안하기' },
   { to: '/weekly', label: '금주의 질문' },
+  { to: '/quiz', label: '퀴즈', newUntil: '2026-12-17' },
 ]
+
+// 오늘 날짜(한국 시간) 'YYYY-MM-DD'
+const todayKst = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+const isNew = (item) => Boolean(item.newUntil) && todayKst() <= item.newUntil
 
 export default function Layout({ children }) {
   const location = useLocation()
@@ -55,11 +61,14 @@ export default function Layout({ children }) {
             onClick={() => setOpen((v) => !v)}
           >
             메뉴
+            {/* 좁은 화면에서는 메뉴가 접혀 NEW가 안 보이므로, 새 메뉴가 있으면 메뉴 버튼에 점을 단다. */}
+            {NAV.some(isNew) && <span className="menu-new-dot" aria-label="새 메뉴 있음" />}
           </button>
           <nav id="main-nav" className={open ? 'nav open' : 'nav'}>
             {NAV.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
                 {item.label}
+                {isNew(item) && <span className="nav-new" aria-label="새 메뉴">NEW</span>}
               </NavLink>
             ))}
             {supabase && (

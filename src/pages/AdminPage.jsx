@@ -63,7 +63,7 @@ export default function AdminPage() {
   )
 }
 
-// 금주의 질문 목록: 질문을 더하고, 고치고, 순서를 바꾸고, 지운다. 매주 아직 안 나온 질문 중 하나가 무작위로 나간다(다 나오면 가장 적게 나온 것 중에서, DB 함수 current_weekly_question).
+// 금주의 질문 목록: 질문을 더하고, 고치고, 순서를 바꾸고, 지우고, 다음 주 질문을 정한다. 정한 질문이 없으면 매주 아직 안 나온 질문 중 하나가 무작위로 나간다(다 나오면 가장 적게 나온 것 중에서, DB 함수 current_weekly_question).
 // 이번 주 질문은 그 주 월요일에 정해진다. 순서를 바꾸거나 지워도 이번 주 질문은 그대로이고, 이번 주 질문의 글을 고치면 이번 주 질문도 같이 고쳐진다(DB 트리거).
 function WeeklyQuestionsAdmin() {
   const [questions, setQuestions] = useState(null)
@@ -144,10 +144,27 @@ function WeeklyQuestionsAdmin() {
     load()
   }
 
+  // 다음 주 질문을 정한다(id가 없으면 무작위로 되돌린다). 표시는 하나만 있을 수 있어서 먼저 모두 풀고 새로 단다.
+  function setNext(id) {
+    return run((async () => {
+      const cleared = await supabase.from('weekly_questions').update({ is_next: false }).eq('is_next', true)
+      if (cleared.error || !id) return cleared
+      return supabase.from('weekly_questions').update({ is_next: true }).eq('id', id)
+    })())
+  }
+
+  const next = questions?.find((q) => q.is_next)
+
   return (
     <div className="weekly-admin">
-      <p className="muted">매주 월요일 0시(한국 시간)에 아직 안 나온 질문 중 하나가 무작위로 나갑니다. 다 한 번씩 나오면 가장 적게 나온 질문 중에서 다시 고르고, 바로 지난주 질문은 피합니다. 목록 순서는 나가는 순서와 상관없습니다.</p>
+      <p className="muted">매주 월요일 0시(한국 시간)에 다음 주 질문으로 설정한 질문이 나갑니다. 설정한 질문이 없으면 아직 안 나온 질문 중 하나가 무작위로 나갑니다. 다 한 번씩 나오면 가장 적게 나온 질문 중에서 다시 고르고, 바로 지난주 질문은 피합니다. 목록 순서는 나가는 순서와 상관없습니다.</p>
       {current && <p>이번 주 질문: <strong>{current.question_body}</strong></p>}
+      {questions && questions.length > 0 && (
+        <p className="weekly-admin-next">
+          다음 주 질문: <strong>{next ? next.body : '무작위'}</strong>
+          {next && <button type="button" className="button" disabled={busy} onClick={() => setNext(null)}>무작위로 되돌리기</button>}
+        </p>
+      )}
       {error && <p className="form-error" role="alert">{error}</p>}
       {questions === null && <p className="muted">불러오는 중…</p>}
       {questions && questions.length === 0 && <p className="muted">아직 질문이 없습니다.</p>}
@@ -160,6 +177,7 @@ function WeeklyQuestionsAdmin() {
               isCurrent={current?.question_id === q.id}
               pastWeeks={pastWeeks[q.id] || []}
               busy={busy}
+              onSetNext={() => setNext(q.id)}
               onUp={i > 0 ? () => move(i, -1) : null}
               onDown={i < questions.length - 1 ? () => move(i, 1) : null}
               onSave={(body) => run(supabase.from('weekly_questions').update({ body }).eq('id', q.id))}
@@ -187,7 +205,7 @@ function weekLabel(weekStart) {
   return m && d ? `${m}월 ${d}일 주` : String(weekStart)
 }
 
-function WeeklyQuestionRow({ question, isCurrent, pastWeeks, busy, onUp, onDown, onSave, onDelete }) {
+function WeeklyQuestionRow({ question, isCurrent, pastWeeks, busy, onSetNext, onUp, onDown, onSave, onDelete }) {
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(question.body)
 
@@ -209,7 +227,7 @@ function WeeklyQuestionRow({ question, isCurrent, pastWeeks, busy, onUp, onDown,
         </form>
       ) : (
         <div className="weekly-admin-line">
-          <span className="weekly-admin-body">{question.body}{isCurrent && <span className="weekly-admin-current"> · 이번 주</span>}
+          <span className="weekly-admin-body">{question.body}{isCurrent && <span className="weekly-admin-current"> · 이번 주</span>}{question.is_next && <span className="weekly-admin-current"> · 다음 주</span>}
             {pastWeeks.length > 0 && (
               <span className="weekly-admin-past" title={pastWeeks.map(weekLabel).join(', ')}>
                 {' '}· {weekLabel(pastWeeks[0])}에 나감{pastWeeks.length > 1 ? ` (모두 ${pastWeeks.length}번)` : ''}
@@ -217,6 +235,7 @@ function WeeklyQuestionRow({ question, isCurrent, pastWeeks, busy, onUp, onDown,
             )}
           </span>
           <span className="weekly-admin-actions">
+            {!question.is_next && <button type="button" className="button" disabled={busy} onClick={onSetNext}>다음 주 질문으로 설정</button>}
             <button type="button" className="button" disabled={busy || !onUp} onClick={onUp} aria-label="위로">↑</button>
             <button type="button" className="button" disabled={busy || !onDown} onClick={onDown} aria-label="아래로">↓</button>
             <button type="button" className="button" disabled={busy} onClick={() => setEditing(true)}>고치기</button>
