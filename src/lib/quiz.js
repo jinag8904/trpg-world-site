@@ -113,11 +113,14 @@ export function profileQuestions(characters, values) {
   return out
 }
 
+// 신념 '아'·신념 '흉'처럼 시노비가미 신념 이름만 적힌 줄은 내용이 없어서 문제로 내지 않는다(2026-12-11). 뒤에 설명이 붙은 줄은 낸다.
+const BARE_SHINOBIGAMI_BELIEF = /^신념\s*'[^']*'\s*$/
+
 export function beliefQuestions(characters, values, shortNameOf) {
   const out = []
   for (const c of characters) {
     const belief = filled(values(c.slug)['사상/신념'])
-    if (!belief) continue
+    if (!belief || BARE_SHINOBIGAMI_BELIEF.test(belief.trim())) continue
     out.push({ key: `belief-${c.slug}`, type: 'belief', slug: c.slug, text: maskName(belief, c, shortNameOf), reveal: belief })
   }
   return out

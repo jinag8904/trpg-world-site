@@ -10,6 +10,25 @@ const STATUS_RE = new RegExp(`\\[(${STATUS.join('|')})\\]`, 'g')
 // [확정]은 너무 많아서 보이지 않게 지우고, 나머지(미정·후보 등)만 배지로 보여 준다.
 const toBadges = (md) => tidyOriginal(md || '').replace(/[ \t]?\[확정\]/g, '').replace(STATUS_RE, '`$1`')
 
+// 줄바꿈 한 번도 화면에서 줄을 바꾼다. 마크다운은 원래 줄바꿈 한 번을 띄어쓰기로 보는데,
+// 창작자가 편집 모드에 쓴 글은 빈 줄 없이 줄만 바꾸는 일이 많다(2026-12-11).
+// 다음 줄이 이어지는 줄 끝에 띄어쓰기 두 칸(마크다운의 줄바꿈 표시)을 붙인다. 코드 블록(관계도 등) 안은 건드리지 않는다.
+function keepLineBreaks(md) {
+  const lines = md.split('\n')
+  let inCode = false
+  return lines
+    .map((line, i) => {
+      if (/^\s*```/.test(line)) {
+        inCode = !inCode
+        return line
+      }
+      const next = lines[i + 1]
+      if (inCode || !line.trim() || next === undefined || !next.trim()) return line
+      return line.replace(/\s*$/, '  ')
+    })
+    .join('\n')
+}
+
 const textOf = (children) =>
   (Array.isArray(children) ? children : [children])
     .map((c) => (typeof c === 'string' ? c : c?.props?.children ? textOf(c.props.children) : ''))
@@ -59,7 +78,7 @@ export default function Markdown({ children, sourceFile = 'README.md', className
           },
         }}
       >
-        {toBadges(children)}
+        {keepLineBreaks(toBadges(children))}
       </ReactMarkdown>
     </div>
   )
