@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import world, { unique, shortNameOf } from '../lib/world.js'
 import CharacterCard from '../components/CharacterCard.jsx'
+import NewCharacterDialog from '../components/NewCharacterDialog.jsx'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
 
 const ALL = '전체'
@@ -105,6 +106,7 @@ export default function CharactersPage() {
           <input id="char-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="예: 신쥬, 하스바" />
         </label>
         <Select id="char-creator" label="창작자" value={creator} onChange={setCreator} options={creatorOptions} />
+        <NewCharacterDialog />
       </div>
 
       <p className="result-count">{list.length}명</p>

@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase.js'
 import world from './world.js'
+import { preloadedEdits } from './siteCharacters.js'
 
 // 사이트 편집 모드로 고칠 수 있는 칸 (세계관 파일의 칸 이름 그대로. supabase/character_edits.sql, build-data.mjs와 같게 둔다)
-export const EDITABLE_TOP = ['한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트']
+// 이름은 파일 맨 위 '# 제목' 줄 (supabase/site_characters.sql)
+export const EDITABLE_TOP = ['이름', '한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트']
 export const EDITABLE_FACTS = ['직업/소속', '종족', '성별(여/남)', '나이', '취미', '버릇', '사상/신념']
 // 긴 칸: 인물 파일의 ## 칸 글 전체(파일 순서). 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
 export const EDITABLE_SECTIONS = ['소속', '능력', '배경 이야기', '외면', '내면', '연관 자료']
@@ -49,8 +51,9 @@ const EditsContext = createContext(null)
 const NO_HISTORY = []
 
 // 편집 기록 전체를 한 번 불러와 둔다. (기록이 많아지면 인물별로 나눠 불러오게 바꾼다)
+// 처음 화면을 그리기 전에 siteCharacters.js가 불러 둔 기록이 있으면 그것으로 시작한다.
 export function CharacterEditsProvider({ children }) {
-  const [rows, setRows] = useState([])
+  const [rows, setRows] = useState(() => preloadedEdits() || [])
   const [loadError, setLoadError] = useState('')
 
   const reload = useCallback(async () => {
@@ -66,7 +69,7 @@ export function CharacterEditsProvider({ children }) {
   }, [])
 
   useEffect(() => {
-    reload()
+    if (!preloadedEdits()) reload()
   }, [reload])
 
   const value = useMemo(() => {
@@ -107,6 +110,7 @@ export function applyValues(character, values, overrideKeys) {
   if (overrideKeys.length === 0) return character
   const c = { ...character }
   const v = values
+  if (overrideKeys.includes('이름')) c.name = stripLinks(v['이름']) || character.name
   c.intro = v['한 줄 소개']
   c.quote = filled(v['대사']).replace(/^['‘"“]\s*/, '').replace(/\s*['’"”]$/, '')
   c.shortName = stripLinks(filled(v['약칭']))

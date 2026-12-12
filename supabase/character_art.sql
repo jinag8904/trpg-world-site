@@ -46,6 +46,6 @@ with check (
 -- 편집 칸에 '일러스트'를 더한다 (character_edits.sql의 같은 함수와 같게 둔다)
 create or replace function private.editable_character_keys()
 returns text[] language sql immutable
-as $$ select array['한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트',
+as $$ select array['이름', '한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트',
   '직업/소속', '종족', '성별(여/남)', '나이', '취미', '버릇', '사상/신념',
   '배경 이야기', '능력', '연관 자료', '외면', '내면', '소속', '관계']; $$;

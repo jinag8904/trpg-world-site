@@ -1962,3 +1962,24 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .playlist-title { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .playlist-profile { flex: none; font-size: 13px; color: var(--muted); text-decoration: none; }
 .playlist-profile:hover { color: var(--accent); }
+
+/* ── 새 인물 만들기·지우기 (NewCharacterDialog, 프로필 편집 모드) ── */
+.filters .new-character-button { align-self: flex-end; }
+.new-character-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px 22px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.new-character-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.new-character-dialog h2 { margin: 0 0 14px; font-size: 18px; }
+.new-character-note { margin: 10px 0 0; font-size: 13px; }
+.new-character-actions { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin-top: 16px; }
+.char-remove { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--line); }
+.char-remove-button { color: #E24B4A; }
+.char-remove-note { margin: 6px 0 0; font-size: 13px; }
+.removed-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.removed-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.acc-subheading { margin: 18px 0 0; font-size: 16px; }

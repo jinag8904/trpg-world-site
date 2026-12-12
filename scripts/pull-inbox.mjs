@@ -45,7 +45,7 @@ async function get(path) {
   return res.json()
 }
 
-const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits] = await Promise.all([
+const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits, siteChars, removals] = await Promise.all([
   get(`answers?select=*${filter}&order=created_at`),
   get(`proposals?select=*${filter}&order=created_at`),
   get('section_comments?select=*&order=created_at'),
@@ -54,6 +54,9 @@ const [answers, proposals, comments, members, characters, freeAll, edits, eventE
   get(`user_question_answers?select=*,user_questions(target,body,character_slug)${filter}&order=created_at`),
   wantAll ? Promise.resolve([]) : get('character_edits?select=*&verified_at=is.null&order=created_at'),
   wantAll ? Promise.resolve([]) : get('event_edits?select=*&verified_at=is.null&order=created_at'),
+  // 사이트에서 만든·지운 인물 (정리 전). supabase/site_characters.sql
+  get('site_characters?select=*&filed_at=is.null&order=created_at'),
+  get('character_removals?select=*&filed_at=is.null&order=removed_at'),
 ])
 // 자유 질문 답은 창작자 답변이거나 채택된 것만 반영 대상
 const freeAnswers = freeAll.filter((x) => wantAll || x.by_creator || x.adopted_at)
@@ -168,6 +171,18 @@ if (eventEdits.length) {
   const file = join(tmpdir(), 'trpg-event-edits.json')
   writeFileSync(file, JSON.stringify(eventEdits, null, 1))
   lines.push(`- 원본 JSON: ${file}`, '')
+}
+// 사이트에서 만든 인물: 정리 때 인물 파일(characters/주소.md)을 빈칸 양식으로 만든다. 칸 값은 위 캐릭터 편집에 있다.
+if (siteChars.length) {
+  lines.push('## 사이트에서 만든 인물 (인물 파일 만들기)')
+  for (const c of siteChars) lines.push(`- ${c.name} → characters/${c.slug}.md — 창작자 ${c.creator_name}, ${c.nickname}님이 ${c.created_at.slice(0, 10)}에 만듦`)
+  lines.push('')
+}
+// 지운 인물: 진이 확인하면 인물 파일을 지운다. 되살릴 수도 있으니 확인 전에는 지우지 않는다.
+if (removals.length) {
+  lines.push('## 사이트에서 지운 인물 (진 확인 뒤 인물 파일 지우기)')
+  for (const r of removals) lines.push(`- ${charName(r.character_slug)} (characters/${r.character_slug}.md) — ${r.nickname}님이 ${r.removed_at.slice(0, 10)}에 지움`)
+  lines.push('')
 }
 lines.push(`가져온 시각: ${pulledAt}`)
 console.log(lines.join('\n'))

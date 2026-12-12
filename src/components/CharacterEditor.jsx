@@ -88,6 +88,7 @@ const preview = (v) => (v.length > PREVIEW_MAX ? `${v.slice(0, PREVIEW_MAX).repl
 
 // 칸 이름 옆 도움말(입력 칸 안 흐린 글씨)
 const HINT = {
+  '이름': '바꾸면 파일 맨 위 제목 줄을 고칩니다 (주소는 그대로)',
   '약칭': '인물 목록 카드에 나오는 짧은 이름',
   '원어 이름': '페이지 뒤에 흐리게 까는 이름 (예: 한자, 영어)',
   '테마색': '#7B4FD6',
@@ -203,6 +204,7 @@ export function useCharacterEditForm({ character, values, base, onSaved }) {
       }
       setBusy(false)
     }
+    if (!next['이름']) return setError('이름은 비워 둘 수 없습니다.')
     const changed = changedFrom(next)
     if (changed.length === 0) return setMsg('바뀐 칸이 없습니다.')
     // 저장 직전에 서버의 최신 저장 값을 다시 읽고, 그 위에 이 화면에서 바꾼 칸만 얹는다.
@@ -555,6 +557,32 @@ export function EditRelations({ ed, character, dotKeys }) {
 }
 
 // 화면 아래에 붙어 있는 저장 줄: 어느 탭에서든 저장 한 번으로 전부 저장한다.
+// 편집 모드 맨 아래: 이 인물 지우기 (만든 사람·진만 편집 모드를 열 수 있다). 지우면 정리 전까지 내 글에서 되살릴 수 있다.
+export function RemoveCharacter({ character }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function remove() {
+    if (!window.confirm(`'${character.name}'을(를) 지울까요?\n사이트에서 바로 사라지고, 정리 전까지 '내 글'에서 되살릴 수 있습니다.`)) return
+    setBusy(true)
+    setError('')
+    const { error: err } = await supabase.rpc('remove_character', { p_slug: character.slug })
+    setBusy(false)
+    if (err) {
+      console.warn('[CharacterEditor] 인물을 지우지 못했어요:', err)
+      return setError(friendlyError(err))
+    }
+    window.location.hash = '#/characters'
+    window.location.reload()
+  }
+  return (
+    <section className="char-remove" aria-label="인물 지우기">
+      <button type="button" className="link-button char-remove-button" onClick={remove} disabled={busy}>{busy ? '지우는 중…' : '이 인물 지우기'}</button>
+      <p className="muted char-remove-note">지운 인물은 정리 전까지 '내 글'에서 되살릴 수 있습니다.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 export function EditBar({ ed, onCancel }) {
   return (
     <div className="char-edit-bar">

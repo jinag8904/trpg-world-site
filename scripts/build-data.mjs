@@ -239,7 +239,8 @@ for (const c of characters) {
   c.fields = fields.filter((f) => !['창작자', '출처 세션', '한 줄 소개', '대사', '테마곡', '일러스트', '테마색', '원어 이름', '약칭'].includes(f.key))
   // 사이트 편집 모드에서 고칠 수 있는 칸의 파일 원래 값(가공하지 않은 글 그대로). 줄이 없으면 빈 글.
   // 맨 위 칸은 맨 위 덩어리에서, 인적사항 칸은 첫 줄로 나오는 곳(소속·외면·내면 칸)에서 찾는다.
-  c.editable = {}
+  // 이름: 파일 맨 위 '# 제목' 줄. 사이트에서 바꾸면 정리 때 제목 줄만 고친다(파일 이름·주소는 그대로).
+  c.editable = { '이름': c.name }
   for (const key of EDITABLE_TOP) c.editable[key] = field(key)
   const body = md.slice(top.length)
   for (const key of EDITABLE_FACTS) {
@@ -644,6 +645,7 @@ const playlistGroups = splitSections(files['playlists.md'] ? files['playlists.md
 const videoTitlesFile = path.join(root, 'src', 'data', 'videoTitles.json')
 const videoTitles = fs.existsSync(videoTitlesFile) ? readJson(videoTitlesFile, {}) : {}
 // 사이트 편집 모드로 넣은 테마곡(아직 파일에 옮기기 전)도 제목을 가져온다. 공개 열쇠로 편집 기록을 읽기만 한다(2026-12-13).
+// 인물마다 마지막 기록이 검증 전일 때 그 기록의 곡만 본다(지금 사이트에 보이는 곡). 예전 기록에만 있던 곡은 가져오지 않는다.
 async function editedVideoIds() {
   const envFile = path.join(root, '.env.local')
   if (!fs.existsSync(envFile)) return []
@@ -654,12 +656,14 @@ async function editedVideoIds() {
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY
   if (!url || !key) return []
   try {
-    const res = await fetch(`${url}/rest/v1/character_edits?select=fields&limit=5000`, { headers: { apikey: key } })
+    const res = await fetch(`${url}/rest/v1/character_edits?select=character_slug,fields,verified_at&order=created_at.desc&limit=5000`, { headers: { apikey: key } })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const rows = await res.json()
     if (!Array.isArray(rows)) return []
     const id = new RegExp(YOUTUBE_ID.source, 'g')
-    return rows.flatMap((r) => [...String(r?.fields?.['테마곡'] || '').matchAll(id)].map((m) => m[1]))
+    const latest = new Map()
+    for (const r of rows) if (r?.character_slug && !latest.has(r.character_slug)) latest.set(r.character_slug, r)
+    return [...latest.values()].filter((r) => !r.verified_at).flatMap((r) => [...String(r.fields?.['테마곡'] || '').matchAll(id)].map((m) => m[1]))
   } catch (err) {
     console.warn(`[build-data] 사이트에서 고친 테마곡을 읽지 못해 그 곡들의 영상 제목은 건너뜁니다: ${err.message}`)
     return []
@@ -733,7 +737,9 @@ const charactersSql = [
   'insert into public.characters (slug, name, creator_name) values',
   charRows.map((c) => `  (${sqlText(c.slug)}, ${sqlText(c.name)}, ${sqlText(c.creatorName)})`).join(',\n'),
   'on conflict (slug) do update set name = excluded.name, creator_name = excluded.creator_name;',
-  `delete from public.characters where slug not in (${charRows.map((c) => sqlText(c.slug)).join(', ')});`,
+  // 사이트에서 만들고 아직 파일로 옮기지 않은 인물(site_characters.sql)은 남긴다.
+  `delete from public.characters where slug not in (${charRows.map((c) => sqlText(c.slug)).join(', ')})`,
+  '  and slug not in (select slug from public.site_characters where filed_at is null);',
   'commit;',
   '',
 ].join('\n')
@@ -758,6 +764,12 @@ async function checkStoredCharacters(rows) {
     const res = await fetch(`${url}/rest/v1/characters?select=slug,name,creator_name`, { headers: { apikey: key } })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     stored = await res.json()
+    // 사이트에서 만들고 아직 파일로 옮기지 않은 인물은 명단에 있어도 된다.
+    const site = await fetch(`${url}/rest/v1/site_characters?select=slug&filed_at=is.null`, { headers: { apikey: key } })
+    if (site.ok) {
+      const pending = new Set((await site.json()).map((x) => x.slug))
+      if (Array.isArray(stored)) stored = stored.filter((x) => !pending.has(x.slug) || rows.some((c) => c.slug === x.slug))
+    } else if (site.status !== 404) console.warn(`[build-data] 사이트에서 만든 인물 목록을 읽지 못했습니다: HTTP ${site.status}`)
   } catch (err) {
     return console.warn(`[build-data] 창고 캐릭터 명단을 읽지 못했습니다: ${err.message}`)
   }

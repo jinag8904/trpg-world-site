@@ -6,6 +6,8 @@ import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
 import { useCharacterEdits, overridesOf, EDITABLE_SECTIONS } from '../lib/characterEdits.jsx'
 import { useEventEdits, editedEvent, fieldsOf } from '../lib/eventEdits.js'
+import { siteCreatedCharacters, removedCharacters } from '../lib/siteCharacters.js'
+import RemovedCharacters from '../components/RemovedCharacters.jsx'
 
 // 긴 칸은 '이전 → 새 값' 한 줄 대신 새 글 전체를 따로 보여 준다. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
 const isLongKey = (k) => EDITABLE_SECTIONS.includes(k) || k === '관계'
@@ -21,7 +23,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState('new')
   const [freshCount, setFreshCount] = useState(null)
   const { bySlug } = useCharacterEdits()
-  const editCount = Object.values(bySlug).filter((h) => h.some((r) => !r.verified_at)).length
+  const editCount = Object.values(bySlug).filter((h) => h.some((r) => !r.verified_at)).length + siteCreatedCharacters.length + removedCharacters.length
   const tabs = [
     { id: 'new', label: '새 의견', count: freshCount },
     { id: 'inbox', label: '받은 글' },
@@ -54,7 +56,7 @@ export default function AdminPage() {
           {/* 새 의견 수는 탭에 보여야 하므로 숨겨 두고 계속 불러 둔다. */}
           <div role="tabpanel" hidden={tab !== 'new'}><NewOpinions onFresh={setFreshCount} /></div>
           {tab === 'inbox' && <div role="tabpanel"><Inbox /></div>}
-          {tab === 'edits' && <div role="tabpanel"><CharacterEditsReview /><EventEditsReview /></div>}
+          {tab === 'edits' && <div role="tabpanel"><SiteCharactersReview /><CharacterEditsReview /><EventEditsReview /></div>}
           {tab === 'members' && <div role="tabpanel"><MemberList /></div>}
           {tab === 'weekly' && <div role="tabpanel"><WeeklyQuestionsAdmin /></div>}
         </>
@@ -697,5 +699,60 @@ function EventEditsReview() {
         ))}
       </ul>
     </div>
+  )
+}
+
+// 사이트에서 만든 인물·지운 인물 (정리 전). 정리 때 Claude가 인물 파일을 만들거나 지우고 배포한 뒤 '파일에 옮김'으로 표시한다.
+// (supabase/site_characters.sql)
+const when = (iso) => (iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '')
+function SiteCharactersReview() {
+  // 이 화면을 불러온 때. 표시는 이 때까지 들어온 것만 한다.
+  const [loadedAt] = useState(() => new Date().toISOString())
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [error, setError] = useState('')
+  if (siteCreatedCharacters.length === 0 && removedCharacters.length === 0) return null
+
+  async function markFiled() {
+    if (!window.confirm('새 인물은 인물 파일을 만들고, 지운 인물은 인물 파일을 지운 뒤 배포까지 마쳤나요?\n지운 인물은 이 뒤로 되살릴 수 없습니다.')) return
+    setBusy(true)
+    setError('')
+    const { data, error: err } = await supabase.rpc('mark_site_characters_filed', { p_before: loadedAt })
+    setBusy(false)
+    if (err) {
+      console.warn('[AdminPage] 파일에 옮김으로 표시하지 못했어요:', err)
+      return setError(friendlyError(err))
+    }
+    setMsg(`${data ?? 0}개를 파일에 옮김으로 표시했습니다. 새로고침하면 목록에서 사라집니다.`)
+  }
+
+  return (
+    <section className="section-stack admin-site-characters">
+      <h2>사이트에서 만든·지운 인물</h2>
+      {siteCreatedCharacters.length > 0 && (
+        <>
+          <h3>새 인물 {siteCreatedCharacters.length}</h3>
+          <ul className="removed-list">
+            {siteCreatedCharacters.map((c) => (
+              <li key={c.slug}>
+                <Link to={`/characters/${c.slug}`}><strong>{c.name}</strong></Link>
+                <span className="muted">{c.creatorName} · {when(c.createdAt)}에 {c.nickname}님이 만듦 · 파일 이름 {c.slug}.md</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {removedCharacters.length > 0 && (
+        <>
+          <h3>지운 인물 {removedCharacters.length}</h3>
+          <RemovedCharacters />
+        </>
+      )}
+      <div>
+        <button type="button" className="button" onClick={markFiled} disabled={busy}>{busy ? '표시하는 중…' : '파일에 옮김으로 표시'}</button>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {msg && <p className="form-ok" role="status">{msg}</p>}
+    </section>
   )
 }

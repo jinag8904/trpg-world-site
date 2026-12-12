@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import world, { characterBySlug } from '../lib/world.js'
+import { removedCharacters } from '../lib/siteCharacters.js'
+import RemovedCharacters from '../components/RemovedCharacters.jsx'
 import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
@@ -201,6 +203,13 @@ function Profile({ isAdmin }) {
             <div className="card-grid">
               {mine.map((c) => <CharacterCard key={c.slug} character={c} />)}
             </div>
+          )}
+          {removedCharacters.some((c) => c.creatorName === member.creator_name) && (
+            <>
+              <h2 className="acc-subheading">지운 인물</h2>
+              <p className="muted acc-note">정리 전까지 되살릴 수 있습니다.</p>
+              <RemovedCharacters creatorName={member.creator_name} />
+            </>
           )}
         </div>
       )}

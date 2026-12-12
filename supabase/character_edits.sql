@@ -24,11 +24,11 @@ create policy "character_edits_read" on public.character_edits for select using 
 grant select on public.character_edits to anon, authenticated;
 
 -- 사이트에서 고칠 수 있는 칸 (세계관 파일의 칸 이름 그대로)
--- 앞 14칸은 한 줄짜리(일러스트는 그림 주소. supabase/character_art.sql 참고), 다음 6칸은 긴 칸(인물 파일의 ## 칸. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글),
+-- 앞 15칸은 한 줄짜리(이름은 supabase/site_characters.sql, 일러스트는 그림 주소. supabase/character_art.sql 참고), 다음 6칸은 긴 칸(인물 파일의 ## 칸. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글),
 -- 마지막 관계는 관계 칸 글 전체(사이트의 입력 줄이 파일 모양 글로 바꿔 넣는다)
 create or replace function private.editable_character_keys()
 returns text[] language sql immutable
-as $$ select array['한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트',
+as $$ select array['이름', '한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트',
   '직업/소속', '종족', '성별(여/남)', '나이', '취미', '버릇', '사상/신념',
   '배경 이야기', '능력', '연관 자료', '외면', '내면', '소속', '관계']; $$;
 

@@ -10,7 +10,7 @@ import { useAuth } from '../lib/auth.jsx'
 import { useEditedCharacter, useEditedCharacters, factKeyOf } from '../lib/characterEdits.jsx'
 import UserQuestions from '../components/UserQuestions.jsx'
 import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
-import { EditDot, useCharacterEditForm, EditTopFields, EditSections, EditRelations, EditBar } from '../components/CharacterEditor.jsx'
+import { EditDot, useCharacterEditForm, EditTopFields, EditSections, EditRelations, EditBar, RemoveCharacter } from '../components/CharacterEditor.jsx'
 import { completenessOf, shownLevelOf, useCompleteBadges } from '../lib/completeness.js'
 import CompleteBadge, { CompleteBadgeAdmin } from '../components/CompleteBadge.jsx'
 
@@ -107,7 +107,7 @@ export default function CharacterDetailPage() {
   // 인적사항: 칸 안의 짧은 "이름: 값" 줄은 맨 위 이름 아래 줄로 모으고, 나머지 글은 프로필 탭에 칸 제목 + 글로 보여 준다.
   const { facts, sections: profileSections } = profileFacts(character, (character.sections || []).filter((s) => !NOT_IN_PROFILE.includes(s.title)))
   // 이름 두 줄: 마지막 단어(이름)는 테마색으로 크게, 앞 단어(성)는 위 줄에
-  const nameWords = world.files[file].title.split(' ').filter(Boolean)
+  const nameWords = character.name.split(' ').filter(Boolean)
   const nameLast = nameWords.pop()
 
   // 뒤의 흐린 이름: 인물 파일의 원어 이름(창작자가 짧게 적음), 없으면 한국어 이름의 마지막 단어
@@ -286,6 +286,7 @@ export default function CharacterDetailPage() {
           <UserQuestions characterSlug={character.slug} />
         </div>
       )}
+      {editing && <RemoveCharacter character={character} />}
       {editing && <EditBar ed={ed} onCancel={() => setEditing(false)} />}
       <OrphanThreads known={(character.sections || []).map((s) => s.title)} />
     </section>
