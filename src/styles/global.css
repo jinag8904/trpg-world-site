@@ -1868,10 +1868,14 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 /* 퀴즈 순위·댓글 */
 .quiz-sub-title { margin: 0 0 12px; font-size: 18px; font-weight: 700; color: var(--strong); }
 .quiz-ranking, .quiz-comments { margin-top: 36px; max-width: 640px; }
-.quiz-ranking-tabs, .quiz-pages { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.quiz-ranking-tabs button, .quiz-pages button { padding: 6px 14px; font: inherit; font-size: 14px; color: var(--soft); background: transparent; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.quiz-ranking { max-width: 960px; }
+.quiz-ranking-boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; align-items: start; }
+.quiz-ranking-board-title { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: var(--soft); }
+.quiz-ranking-board .muted { margin: 0; padding: 9px 14px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+.quiz-pages { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.quiz-pages button { padding: 6px 14px; font: inherit; font-size: 14px; color: var(--soft); background: transparent; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
 .quiz-pages button { min-width: 36px; padding: 6px 10px; }
-.quiz-ranking-tabs button.is-on, .quiz-pages button.is-on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.quiz-pages button.is-on { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 .quiz-ranking-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; }
 .quiz-ranking-list li { display: flex; align-items: center; gap: 12px; padding: 9px 14px; }
 .quiz-ranking-list li + li { border-top: 1px solid var(--line); }
