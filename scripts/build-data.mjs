@@ -624,12 +624,76 @@ const asks = {}
   if (process.env.ALL) console.log(stale.join('\n'))
 }
 
+// 테마곡 플레이리스트의 무리 묶음: playlists.md의 "## 무리 이름" 아래 인물 링크 목록 (2026-12-12 진이 정함).
+// 세력별 묶음은 사이트가 세력 소속으로 자동으로 만들므로 여기에는 세력이 아닌 무리만 적는다.
+const playlistGroups = splitSections(files['playlists.md'] ? files['playlists.md'].markdown : '').map((s) => {
+  const slugs = []
+  for (const m of s.markdown.matchAll(/\]\(([^)]+?\.md)\)/g)) {
+    const slug = decodeURIComponent(m[1]).split('/').pop().replace(/\.md$/, '')
+    if (!characters.some((c) => c.slug === slug)) {
+      console.warn(`[build-data] playlists.md '${s.title}'의 링크 ${m[1]}에 맞는 인물이 없어요.`)
+      continue
+    }
+    if (!slugs.includes(slug)) slugs.push(slug)
+  }
+  return { name: s.title, slugs }
+}).filter((g) => g.name)
+
+// 곡 이름이 없는 테마곡은 유튜브 영상 제목을 가져와 쓴다(플레이리스트용, 2026-12-12).
+// 가져온 제목은 src/data/videoTitles.json에 기억해 두고, 다음 배포 때는 새 곡만 가져온다. 보내는 것은 영상 번호뿐이다.
+const videoTitlesFile = path.join(root, 'src', 'data', 'videoTitles.json')
+const videoTitles = fs.existsSync(videoTitlesFile) ? readJson(videoTitlesFile, {}) : {}
+// 사이트 편집 모드로 넣은 테마곡(아직 파일에 옮기기 전)도 제목을 가져온다. 공개 열쇠로 편집 기록을 읽기만 한다(2026-12-13).
+async function editedVideoIds() {
+  const envFile = path.join(root, '.env.local')
+  if (!fs.existsSync(envFile)) return []
+  const env = Object.fromEntries(
+    fs.readFileSync(envFile, 'utf8').split(/\r?\n/).map((l) => /^\s*([A-Z_]+)\s*=\s*(.*)$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2].trim()]),
+  )
+  const url = env.VITE_SUPABASE_URL
+  const key = env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY
+  if (!url || !key) return []
+  try {
+    const res = await fetch(`${url}/rest/v1/character_edits?select=fields&limit=5000`, { headers: { apikey: key } })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const rows = await res.json()
+    if (!Array.isArray(rows)) return []
+    const id = new RegExp(YOUTUBE_ID.source, 'g')
+    return rows.flatMap((r) => [...String(r?.fields?.['테마곡'] || '').matchAll(id)].map((m) => m[1]))
+  } catch (err) {
+    console.warn(`[build-data] 사이트에서 고친 테마곡을 읽지 못해 그 곡들의 영상 제목은 건너뜁니다: ${err.message}`)
+    return []
+  }
+}
+const needTitles = [...new Set([...characters.flatMap((c) => (c.themeSongs || []).map((s) => s.videoId)), ...(await editedVideoIds())])].filter((id) => id && !videoTitles[id])
+let titleFails = 0
+for (let i = 0; i < needTitles.length; i += 8) {
+  await Promise.all(needTitles.slice(i, i + 8).map(async (id) => {
+    try {
+      const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json()
+      if (data && typeof data.title === 'string' && data.title.trim()) videoTitles[id] = data.title.trim()
+      else titleFails++
+    } catch {
+      titleFails++
+    }
+  }))
+}
+if (needTitles.length) {
+  fs.writeFileSync(videoTitlesFile, JSON.stringify(videoTitles, null, 2) + '\n')
+  console.log(`[build-data] 유튜브 영상 제목 ${needTitles.length - titleFails}개를 새로 가져왔어요.`)
+}
+if (titleFails) console.warn(`[build-data] 유튜브 영상 제목 ${titleFails}개를 가져오지 못했어요(지운 영상이거나 퍼가기가 막힌 영상일 수 있어요). 플레이리스트에는 번호로 나와요.`)
+for (const c of characters) for (const s of c.themeSongs || []) if (videoTitles[s.videoId]) s.videoTitle = videoTitles[s.videoId]
+
 const world = {
   generatedAt: new Date().toISOString(),
   worldTitle: files['README.md']?.title || '세계관',
   files,
   characters,
   factions,
+  playlistGroups,
   places: splitSections(fileText('places.md')),
   events: splitSections(fileText('timeline.md')),
   races: splitSections(fileText('races.md')),

@@ -1,0 +1,173 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import world, { colorForAffiliation, factionMembers, imageSrc, centerOnFace } from '../lib/world.js'
+import settings from '../data/settings.json'
+import videoTitles from '../data/videoTitles.json'
+import { useEditedCharacters } from '../lib/characterEdits.jsx'
+import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
+
+// 테마곡 플레이리스트 (2026-12-12 진이 정함)
+// - 묶음: 전체, 세력별(인물 소속으로 자동), 무리별(세계관 폴더 playlists.md). 곡이 없는 묶음은 숨긴다.
+// - 곡 이름에 settings.playlistExcludeWords의 낱말(처음 값: cv, 전투)이 들어간 곡은 뺀다(보이스·전투곡).
+// - 목록에는 배포 때 가져온 유튜브 영상 제목을 쓴다(파일의 곡 이름 '테마1' 등보다 먼저, 2026-12-13 진이 정함). 제목을 못 가져온 곡만 파일 이름이나 번호.
+// - 곡이 끝나면 다음 곡. [순서대로]·[섞어 듣기]는 고른 묶음 안에서 돈다. 마지막 곡 뒤는 [반복]에 따른다.
+const EXCLUDE = (Array.isArray(settings.playlistExcludeWords) ? settings.playlistExcludeWords : ['cv', '전투'])
+  .map((w) => String(w).trim().toLowerCase())
+  .filter(Boolean)
+const HERO_DEFAULT = '#e0473c'
+
+const isExcluded = (song) => {
+  const title = String(song.title || '').toLowerCase()
+  return Boolean(title) && EXCLUDE.some((w) => title.includes(w))
+}
+
+function isLight(hex) {
+  let h = String(hex).replace('#', '')
+  if (h.length === 3) h = h.split('').map((x) => x + x).join('')
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+  if ([r, g, b].some(Number.isNaN)) return false
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
+}
+
+// 인물 하나의 곡들 → 플레이리스트 줄들
+function tracksOf(c) {
+  const songs = c.themeSongs || []
+  const hero = c.themeColor || colorForAffiliation(c.affiliation)?.colors.stroke || HERO_DEFAULT
+  const heroInk = isLight(hero) ? '#1b1d2a' : '#ffffff'
+  return songs
+    .map((song, index) => ({ song, index }))
+    .filter(({ song }) => song.videoId && !isExcluded(song))
+    .map(({ song, index }) => ({
+      key: `${c.slug}-${index}`,
+      slug: c.slug,
+      name: c.name,
+      songs,
+      index,
+      hero,
+      heroInk,
+      character: c,
+      label: song.videoTitle || videoTitles[song.videoId] || song.title || (songs.length > 1 ? `테마${index + 1}` : '테마곡'),
+    }))
+}
+
+const shuffled = (list) => {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+export default function PlaylistPage() {
+  const characters = useEditedCharacters()
+  const { current, queue, repeat, volume, playQueue, stop, setRepeat, setVolume } = useThemeSong()
+
+  const groups = useMemo(() => {
+    const bySlug = Object.fromEntries(characters.map((c) => [c.slug, c]))
+    const all = { id: 'all', label: '전체', tracks: characters.flatMap(tracksOf) }
+    const factionGroups = world.factions.map((f) => ({
+      id: `faction:${f.name}`,
+      label: f.name.replace(/^유파:\s*/, ''),
+      tracks: factionMembers(f, characters).flatMap(tracksOf),
+    }))
+    const crowdGroups = (world.playlistGroups || []).map((g) => ({
+      id: `group:${g.name}`,
+      label: g.name,
+      tracks: g.slugs.map((s) => bySlug[s]).filter(Boolean).flatMap(tracksOf),
+    }))
+    return [all, ...factionGroups, ...crowdGroups].filter((g) => g.tracks.length > 0)
+  }, [characters])
+
+  const [groupId, setGroupId] = useState('all')
+  const group = groups.find((g) => g.id === groupId) || groups[0]
+  const playingKey = current ? `${current.slug}-${current.index}` : ''
+  const playingThis = Boolean(queue && group && queue.id.startsWith(`${group.id}|`))
+
+  if (!group) {
+    return (
+      <section className="page playlist-page">
+        <h1>테마곡</h1>
+        <p className="muted">아직 플레이리스트에 넣을 테마곡이 없어요.</p>
+      </section>
+    )
+  }
+
+  const playInOrder = (pos = 0) => playQueue(`${group.id}|order`, group.tracks, pos)
+  const playShuffled = () => playQueue(`${group.id}|shuffle`, shuffled(group.tracks), 0)
+
+  return (
+    <section className="page playlist-page">
+      <h1>테마곡</h1>
+      <p className="muted">인물들의 테마곡을 이어서 듣습니다. 다른 페이지로 넘어가도 계속 재생돼요.</p>
+
+      <div className="playlist-groups" role="tablist" aria-label="묶음">
+        {groups.map((g) => (
+          <button key={g.id} type="button" role="tab" aria-selected={g.id === group.id} className={g.id === group.id ? 'is-on' : ''} onClick={() => setGroupId(g.id)}>
+            {g.label} <span className="playlist-count">{g.tracks.length}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="playlist-controls">
+        <button type="button" className="playlist-play" onClick={() => playInOrder(0)} aria-label="처음부터 순서대로 듣기">
+          <Icon name="play" />
+        </button>
+        <div className="playlist-heading">
+          <strong>{group.label}</strong>
+          <span>{group.tracks.length}곡</span>
+        </div>
+        <button type="button" className="playlist-icon" onClick={playShuffled} aria-label="섞어 듣기" title="섞어 듣기">
+          <Icon name="shuffle" />
+        </button>
+        <button type="button" className={repeat ? 'playlist-icon is-on' : 'playlist-icon'} aria-pressed={repeat} onClick={() => setRepeat(!repeat)} aria-label={repeat ? '반복 켜짐' : '반복 꺼짐'} title={repeat ? '반복 켜짐' : '반복 꺼짐'}>
+          <Icon name="repeat" />
+        </button>
+        {playingThis && (
+          <button type="button" className="playlist-icon" onClick={stop} aria-label="멈추기" title="멈추기">
+            <Icon name="stop" />
+          </button>
+        )}
+        <VolumeBar volume={volume} onChange={setVolume} />
+      </div>
+
+      <ol className="playlist-list">
+        {group.tracks.map((t, i) => {
+          const on = t.key === playingKey
+          return (
+            <li key={t.key} className={on ? 'is-playing' : undefined} style={{ '--hero': t.hero }}>
+              <button type="button" className="playlist-track" onClick={() => playInOrder(i)} aria-current={on || undefined}>
+                <span className="playlist-num" aria-hidden="true">{on ? <span className="playlist-eq"><i /><i /><i /></span> : i + 1}</span>
+                <Avatar character={t.character} />
+                <span className="playlist-text">
+                  <span className="playlist-name">{t.name}</span>
+                  <span className="playlist-title">{t.label}</span>
+                </span>
+              </button>
+              <Link className="playlist-profile" to={`/characters/${t.slug}`} aria-label={`${t.name} 프로필`}>프로필</Link>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
+// 동그란 얼굴 그림(없으면 실루엣). 얼굴 자리를 가운데에 둔다.
+function Avatar({ character }) {
+  const art = character?.illustrationSmall || character?.illustration
+  return (
+    <span className={art ? 'playlist-avatar' : 'playlist-avatar is-placeholder'} aria-hidden="true">
+      <img src={imageSrc(art || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => art && centerOnFace(e.currentTarget, character.illustrationFace)} />
+    </span>
+  )
+}
+
+// 버튼 그림(선 아이콘). 글자 이모지 대신 쓴다.
+function Icon({ name }) {
+  const common = { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  if (name === 'play') return <svg {...common} stroke="none" fill="currentColor"><path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" /></svg>
+  if (name === 'stop') return <svg {...common} stroke="none" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>
+  if (name === 'shuffle') return <svg {...common}><path d="M16 3h5v5" /><path d="M4 20 21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" /></svg>
+  return <svg {...common}><path d="M17 2l4 4-4 4" /><path d="M3 11v-1a4 4 0 0 1 4-4h14" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v1a4 4 0 0 1-4 4H3" /></svg>
+}

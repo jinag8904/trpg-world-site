@@ -20,12 +20,22 @@ const savedVolume = () => {
   return raw !== null && v >= 0 && v <= 100 ? v : DEFAULT_SONG_VOLUME
 }
 
+// 플레이리스트(2026-12-12): 곡이 끝나면 목록의 다음 곡을 튼다. 마지막 곡 뒤에는 [반복]이 켜져 있으면 처음으로, 꺼져 있으면 멈춘다.
+// [반복]은 처음엔 꺼짐(진이 정함)이고, 바꾸면 이 브라우저에 기억한다.
+const REPEAT_KEY = 'playlistRepeat'
+const savedRepeat = () => localStorage.getItem(REPEAT_KEY) === '1'
+
 const ThemeSongContext = createContext(null)
 export const useThemeSong = () => useContext(ThemeSongContext)
 
 export function ThemeSongProvider({ children }) {
-  // current: { slug, name, songs, index, hero, heroInk } — 지금 트는 곡. 없으면 null
+  // current: { slug, name, songs, index, hero, heroInk, seq } — 지금 트는 곡. 없으면 null
+  // seq: 틀 때마다 늘어나는 번호. 같은 곡을 다시 틀어도(반복) 플레이어를 새로 불러오게 한다.
   const [current, setCurrent] = useState(null)
+  // queue: { id, tracks, pos } — 플레이리스트로 틀 때만. tracks는 [{ slug, name, songs, index, hero, heroInk }]
+  const [queue, setQueue] = useState(null)
+  const [repeat, setRepeatState] = useState(savedRepeat)
+  const seq = useRef(0)
   const [volume, setVolumeState] = useState(savedVolume)
   const [slot, setSlot] = useState(null) // { slug, el }: 지금 보이는 인물 페이지의 플레이어 자리
   const frame = useRef(null)
@@ -34,8 +44,50 @@ export function ThemeSongProvider({ children }) {
   const command = (func, args = []) => {
     frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
   }
-  const play = useCallback((info, index) => setCurrent({ ...info, index }), [])
-  const stop = useCallback(() => setCurrent(null), [])
+  const play = useCallback((info, index) => {
+    setQueue(null)
+    setCurrent({ ...info, index, seq: ++seq.current })
+  }, [])
+  const stop = useCallback(() => {
+    setQueue(null)
+    setCurrent(null)
+  }, [])
+  // 지금 목록은 queueRef로도 들고 있다. 곡이 끝났다는 소식을 받는 곳에서 최신 목록을 읽기 위해서다.
+  const queueRef = useRef(null)
+  useEffect(() => { queueRef.current = queue }, [queue])
+  // 플레이리스트 틀기: id는 어느 목록인지(페이지가 '지금 이 목록을 트는 중'인지 알아보는 데 쓴다)
+  const playQueue = useCallback((id, tracks, pos = 0) => {
+    if (!tracks?.length) return
+    const at = Math.min(Math.max(pos, 0), tracks.length - 1)
+    const q = { id, tracks, pos: at }
+    queueRef.current = q
+    setQueue(q)
+    setCurrent({ ...tracks[at], seq: ++seq.current })
+  }, [])
+  const step = useCallback((by, fromEnd = false) => {
+    const q = queueRef.current
+    if (!q) return
+    let pos = q.pos + by
+    if (pos >= q.tracks.length) {
+      if (fromEnd && !savedRepeat()) {
+        setQueue(null)
+        setCurrent(null)
+        return
+      }
+      pos = 0
+    }
+    if (pos < 0) pos = 0
+    const nextQueue = { ...q, pos }
+    queueRef.current = nextQueue
+    setQueue(nextQueue)
+    setCurrent({ ...q.tracks[pos], seq: ++seq.current })
+  }, [])
+  const next = useCallback(() => step(1), [step])
+  const prev = useCallback(() => step(-1), [step])
+  const setRepeat = useCallback((on) => {
+    setRepeatState(on)
+    localStorage.setItem(REPEAT_KEY, on ? '1' : '0')
+  }, [])
   const setVolume = useCallback((v) => {
     setVolumeState(v)
     volumeRef.current = v
@@ -45,24 +97,34 @@ export function ThemeSongProvider({ children }) {
   }, [])
 
   // 플레이어가 준비됐다는 소식이 오면 음량을 맞추고 소리를 켠다.
-  const songKey = current ? `${current.slug}-${current.index}` : ''
+  // 플레이리스트로 틀 때는 곡이 끝났다는 소식(재생 상태 0)이 오면 다음 곡으로 넘어간다.
+  const songKey = current ? `${current.slug}-${current.index}-${current.seq}` : ''
+  const inQueue = Boolean(queue)
   useEffect(() => {
     if (!songKey) return
     let ready = false
+    let ended = false
     const onMessage = (e) => {
-      if (ready || e.source !== frame.current?.contentWindow) return
+      if (e.source !== frame.current?.contentWindow) return
       let data
       try { data = JSON.parse(e.data) } catch { return }
-      if (data.event !== 'onReady' && data.event !== 'infoDelivery') return
-      ready = true
-      command('setVolume', [volumeRef.current])
-      command(volumeRef.current === 0 ? 'mute' : 'unMute')
+      if (data.event !== 'onReady' && data.event !== 'infoDelivery' && data.event !== 'onStateChange') return
+      if (!ready) {
+        ready = true
+        command('setVolume', [volumeRef.current])
+        command(volumeRef.current === 0 ? 'mute' : 'unMute')
+      }
+      const state = data.event === 'onStateChange' ? data.info : data.info?.playerState
+      if (inQueue && state === 0 && !ended) {
+        ended = true
+        step(1, true)
+      }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [songKey])
+  }, [songKey, inQueue, step])
 
-  const value = { current, volume, play, stop, setVolume, setSlot }
+  const value = { current, queue, repeat, volume, play, playQueue, next, prev, stop, setRepeat, setVolume, setSlot }
   return (
     <ThemeSongContext.Provider value={value}>
       {children}
@@ -73,7 +135,7 @@ export function ThemeSongProvider({ children }) {
 
 // 플레이어 창. 인물 페이지 자리가 있으면 그 위에 겹치고, 없으면 오른쪽 아래 작은 창.
 function Dock({ current, slot, frame }) {
-  const { volume, setVolume, stop } = useThemeSong()
+  const { volume, setVolume, stop, queue, next, prev } = useThemeSong()
   const [place, setPlace] = useState(null)
 
   // 자리 위치를 따라간다(그림이 늦게 떠서 글이 밀리는 경우도 있어서 매 프레임 확인한다).
@@ -102,7 +164,8 @@ function Dock({ current, slot, frame }) {
   if (!song) return null
   // 유튜브가 "듣고 있다"는 말을 받아야 소식(onReady 등)을 보내 준다.
   const onFrameLoad = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*')
-  const title = song.title || (current.songs.length > 1 ? `테마${current.index + 1}` : '테마곡')
+  // 플레이리스트로 틀 때는 목록에 보이는 이름(영상 제목)을 그대로 쓴다.
+  const title = (queue && current.label) || song.title || (current.songs.length > 1 ? `테마${current.index + 1}` : '테마곡')
   const inPage = Boolean(slot && place)
   const style = inPage
     ? { top: place.top, left: place.left, width: place.width, height: place.height }
@@ -116,11 +179,17 @@ function Dock({ current, slot, frame }) {
             {current.name}
             <span className="song-dock-title"> · {title}</span>
           </Link>
+          {queue && (
+            <>
+              <button type="button" className="song-dock-close" aria-label="이전 곡" disabled={queue.pos === 0} onClick={prev}>⏮</button>
+              <button type="button" className="song-dock-close" aria-label="다음 곡" onClick={next}>⏭</button>
+            </>
+          )}
           <button type="button" className="song-dock-close" aria-label="테마곡 멈추기" onClick={stop}>✕</button>
         </div>
       )}
       <iframe
-        key={`${current.slug}-${current.index}`}
+        key={`${current.slug}-${current.index}-${current.seq}`}
         ref={frame}
         onLoad={onFrameLoad}
         className="song-dock-player"

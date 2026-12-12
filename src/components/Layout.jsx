@@ -18,6 +18,7 @@ const NAV = [
   { to: '/proposals', label: '설정 제안하기' },
   { to: '/weekly', label: '금주의 질문' },
   { to: '/quiz', label: '퀴즈', newUntil: '2026-12-17' },
+  { to: '/playlist', label: '테마곡', newUntil: '2026-12-19' },
 ]
 
 // 오늘 날짜(한국 시간) 'YYYY-MM-DD'

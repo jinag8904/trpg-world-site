@@ -89,6 +89,15 @@ export function characterForLabel(label) {
   )
 }
 
+// 세력에 속한 인물: 인물의 소속 글자에서 찾은 세력 이름이 그 세력 이름에 들어 있으면 그 세력 사람이다.
+// 세력 페이지 카드와 테마곡 플레이리스트가 같이 쓴다. list를 주면 그 목록(사이트에서 고친 인물)에서 찾는다.
+export function factionMembers(faction, list = world.characters) {
+  return list.filter((c) => {
+    const key = colorForAffiliation(c.affiliation)?.key
+    return Boolean(key) && faction.name.includes(key.split(' ')[0])
+  })
+}
+
 export function characterBySlug(slug) {
   return world.characters.find((c) => c.slug === slug) || null
 }

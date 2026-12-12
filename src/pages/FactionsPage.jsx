@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import world, { bodyOf, colorForAffiliation, sectionId, tidyOriginal } from '../lib/world.js'
+import world, { bodyOf, colorForAffiliation, factionMembers, sectionId, tidyOriginal } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
 import SectionThread, { ThreadProvider } from '../components/SectionThread.jsx'
 import RelationGraph, { RelationLegend } from '../components/RelationGraph.jsx'
@@ -294,13 +294,12 @@ function SchoolCard({ school }) {
 }
 
 function FactionCards({ factions }) {
-  const members = (f) => world.characters.filter((c) => colorForAffiliation(c.affiliation)?.key && f.name.includes(colorForAffiliation(c.affiliation).key.split(' ')[0]))
   return (
     <div className="faction-grid">
       {factions.map((f) => {
         const hit = colorForAffiliation(f.name)
         const style = hit ? { '--f-fill': hit.colors.fill, '--f-stroke': hit.colors.stroke, '--f-text': hit.colors.text } : undefined
-        const people = members(f)
+        const people = factionMembers(f)
         const { name, unnamed } = cardName(f)
         const summary = cardSummary(f)
         const body = (

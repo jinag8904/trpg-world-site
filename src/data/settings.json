@@ -44,5 +44,9 @@
   "quizRankingTop": 10,
   "quizCommentsPerPage": 20,
   "quizCommentMaxLength": 200,
-  "quizCommentCooldownSeconds": 30
+  "quizCommentCooldownSeconds": 30,
+  "playlistExcludeWords": [
+    "cv",
+    "전투"
+  ]
 }
