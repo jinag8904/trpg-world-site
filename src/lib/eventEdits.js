@@ -4,6 +4,9 @@ import world from './world.js'
 
 // 세션 사건의 여덟 칸 (timeline.md의 칸 이름 그대로. supabase/event_edits.sql과 같게 둔다)
 export const EVENT_FIELDS = ['출처', '요약', '장소', '관련 인물', '사명', '도입', '전개', '결말']
+// 편집 기록에 쌓이는 칸 전체: 이름(모든 사건) + 여덟 칸(세션 사건) + 글(세계 역사의 글 전체). supabase/site_events.sql의 event_field_keys()와 같게 둔다.
+export const EDIT_KEYS = ['이름', ...EVENT_FIELDS, '글']
+export const SESSION_KEYS = ['이름', ...EVENT_FIELDS]
 // 화면에 보이는 칸 이름: 사명 칸은 시노비가미 사건이 아니면 '목적'으로 보인다(파일 칸 이름은 그대로 '사명')
 export const fieldLabel = (key, source) => (key === '사명' && !/시노비가미/.test(source || '') ? '목적' : key)
 
@@ -92,7 +95,7 @@ export function useEventEdits() {
 }
 
 // 검증 전 수정: 마지막으로 검증한 뒤에 바뀐 칸들만 마지막 기록의 값으로 덮는다. (characterEdits의 같은 처리와 맞춘다)
-function overridesOf(history) {
+export function overridesOf(history) {
   const latest = history?.[0]
   if (!latest || latest.verified_at) return {}
   const keys = new Set()
@@ -101,16 +104,22 @@ function overridesOf(history) {
     for (const k of row.changed_keys || []) keys.add(k)
   }
   const out = {}
-  for (const k of keys) if (EVENT_FIELDS.includes(k) && typeof latest.fields?.[k] === 'string') out[k] = latest.fields[k]
+  for (const k of keys) if (EDIT_KEYS.includes(k) && typeof latest.fields?.[k] === 'string') out[k] = latest.fields[k]
   return out
+}
+
+// 파일 값: 여덟 칸 + 이름(처음 이름) + 글(사건 글 전체. 세계 역사에서 쓴다)
+export function baseValues(title) {
+  const md = world.events.find((e) => e.title === title)?.markdown || ''
+  return { ...fieldsOf(md), 이름: title, 글: md }
 }
 
 // 사건 하나: 지금 칸 값(파일 값 + 검증 전 수정)과 점을 붙일 칸
 export function editedEvent(title, history) {
-  const event = world.events.find((e) => e.title === title)
-  const base = fieldsOf(event?.markdown)
+  const base = baseValues(title)
   const overrides = overridesOf(history)
   const values = { ...base, ...overrides }
+  if (!String(values['이름'] || '').trim()) values['이름'] = title
   const dotKeys = new Set(Object.keys(overrides).filter((k) => (overrides[k] || '') !== (base[k] || '')))
   return { values, dotKeys }
 }

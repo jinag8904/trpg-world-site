@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase, STATUS_LABEL } from '../lib/supabase.js'
 import { characterBySlug } from '../lib/world.js'
 import { EDITABLE_KEYS } from '../lib/characterEdits.jsx'
-import { EVENT_FIELDS } from '../lib/eventEdits.js'
+import { EDIT_KEYS } from '../lib/eventEdits.js'
 import world from '../lib/world.js'
 import settings from '../data/settings.json'
 import siteNews from '../data/siteNews.json'
@@ -147,7 +147,7 @@ export default function RecentChanges() {
         for (const k of e.changed_keys || []) g.keys.add(k)
         if (!e.verified_at) g.applied = false
       }
-      const eventRows = [...eventGroups.values()].map(({ keys, ...g }) => ({ ...g, detail: EVENT_FIELDS.filter((k) => keys.has(k)).join(', ') }))
+      const eventRows = [...eventGroups.values()].map(({ keys, ...g }) => ({ ...g, detail: EDIT_KEYS.filter((k) => keys.has(k)).join(', ') }))
       const proposalRows = (proposals.data || []).map((p) => ({
         key: `p-${p.id}`,
         at: p.created_at,

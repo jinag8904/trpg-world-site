@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { supabase, friendlyError } from '../lib/supabase.js'
 import world, { characterBySlug } from '../lib/world.js'
-import { EVENT_FIELDS, fieldLabel, splitValue, splitMissions } from '../lib/eventEdits.js'
+import { SESSION_KEYS, fieldLabel, splitValue, splitMissions } from '../lib/eventEdits.js'
+import { removedEvents } from '../lib/siteEvents.js'
 import CharacterPicker from './CharacterPicker.jsx'
 
 // 사건 편집 (진만): 서식을 몰라도 쓸 수 있게 칸마다 알맞은 입력을 보여 주고,
 // 저장할 때 timeline.md에 그대로 옮겨 적을 수 있는 모양(파일 모양 글)으로 바꾼다.
+// - 이름: 화면에 보이는 사건 이름. 창고에서는 처음 이름으로 사건을 찾으므로 바꿔도 기록은 이어진다.
 // - 글 칸: 줄마다 한 줄. 첫 줄이 칸의 첫 문장, 다음 줄부터는 아래 줄. 줄 앞에 띄어쓰기 두 칸을 넣으면 한 단계 더 안쪽.
 // - 관련 인물: 인물 고르기 + 이름 직접 더하기(NPC)
 // - 사명: 관련 인물마다 한 칸 (시노비가미면 공개 사명 칸 + 비밀 사명 칸)
@@ -51,7 +53,7 @@ const join = ({ head, children }) => [head, ...children].join('\n').trim()
 
 // ── 칸 값 ↔ 입력 상태 ──
 function toForm(values) {
-  const form = {}
+  const form = { 이름: values['이름'] || '' }
   for (const k of TEXT_KEYS) {
     const { head, children } = splitValue(values[k])
     form[k] = toText(head, children)
@@ -90,7 +92,7 @@ function toForm(values) {
 }
 
 function toValues(form, values) {
-  const out = {}
+  const out = { 이름: cleanName(form['이름']) }
   for (const k of TEXT_KEYS) out[k] = restoreLinks(join(fromText(form[k])), linksOf(values[k]))
   out['관련 인물'] = form.cast.map((c) => (c.slug ? `[${c.name}](characters/${c.slug}.md)` : c.name)).join(', ')
   const all = fromText(form.missionAll)
@@ -122,9 +124,20 @@ function missionPeople(form) {
   return people
 }
 
+const cleanName = (v) => String(v || '').trim().replace(/\s+/g, ' ')
+const BAD_NAME = /[[\]()#|]/
+// 이름 확인: 비었거나, 쓸 수 없는 글자가 있거나, 다른 사건과 같으면 알림 글을 돌려준다
+function nameProblem(name, title, nameOf) {
+  if (!name) return '이름은 비워 둘 수 없습니다.'
+  if (name.length > 60) return '사건 이름은 60자까지 적을 수 있습니다.'
+  if (BAD_NAME.test(name)) return '사건 이름에는 [ ] ( ) # | 를 쓸 수 없습니다.'
+  if (world.events.some((e) => e.title !== title && (e.title === name || nameOf?.(e.title) === name))) return '같은 이름의 사건이 이미 있습니다.'
+  return ''
+}
+
 const rowsFor = (text) => Math.max(2, String(text || '').split('\n').length + 1)
 
-export default function EventEditor({ title, values, onCancel, onSaved }) {
+export default function EventEditor({ title, values, nameOf, onCancel, onSaved }) {
   const [form, setForm] = useState(() => toForm(values))
   const [initial] = useState(() => toValues(toForm(values), values))
   const [npc, setNpc] = useState('')
@@ -150,8 +163,10 @@ export default function EventEditor({ title, values, onCancel, onSaved }) {
   async function save() {
     const next = toValues(form, values)
     // 입력 칸을 건드리지 않은 칸은 원래 글을 그대로 둔다 (줄 모양만 달라 바뀐 것으로 잡히지 않게)
-    const fields = Object.fromEntries(EVENT_FIELDS.map((k) => [k, next[k] === initial[k] ? values[k] || '' : next[k]]))
-    const changed = EVENT_FIELDS.filter((k) => fields[k] !== (values[k] || ''))
+    const problem = nameProblem(next['이름'], title, nameOf)
+    if (problem) return setError(problem)
+    const fields = Object.fromEntries(SESSION_KEYS.map((k) => [k, next[k] === initial[k] ? values[k] || '' : next[k]]))
+    const changed = SESSION_KEYS.filter((k) => fields[k] !== (values[k] || ''))
     if (changed.length === 0) {
       onCancel()
       return
@@ -180,6 +195,12 @@ export default function EventEditor({ title, values, onCancel, onSaved }) {
   return (
     <div className="ev-rest ev-editor">
       <p className="ev-edit-help">줄을 바꾸면 아래 줄로 들어갑니다. 줄 앞에 띄어쓰기 두 칸을 넣으면 한 단계 더 안쪽으로 들어갑니다. 비워 두면 "비어 있음"으로 보입니다.</p>
+      <div className="ev-row ev-edit-row">
+        <label className="ev-row-label" htmlFor="ev-edit-이름">이름</label>
+        <div className="ev-row-body">
+          <input id="ev-edit-이름" type="text" maxLength={60} value={form['이름']} onChange={(e) => set({ 이름: e.target.value })} />
+        </div>
+      </div>
       {textRow('출처', '예: 시노비가미')}
       {textRow('요약', '이 사건을 한 줄로')}
       {textRow('장소', '어디서 일어났나')}
@@ -250,11 +271,121 @@ export default function EventEditor({ title, values, onCancel, onSaved }) {
       {textRow('결말', '어떻게 끝났나 (클라이맥스, 후일담)')}
 
       <div className="char-edit-bar">
-        <span className="char-edit-bar-note">사건 편집 · {world.events.some((e) => e.title === title) ? title : ''}</span>
+        <span className="char-edit-bar-note">사건 편집 · {values['이름'] || title}</span>
         {error && <span className="form-error" role="alert">{error}</span>}
         <button type="button" className="button" onClick={onCancel} disabled={busy}>취소</button>
         <button type="button" className="button primary" onClick={save} disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
       </div>
+    </div>
+  )
+}
+
+// 세계 역사 편집 (진만): 이름 칸과 글 상자 하나. 글은 쓴 그대로(줄바꿈·빈 줄·줄 앞 빈칸·'- ' 점·링크) 저장하고 그대로 보여 준다.
+export function HistoryEditor({ title, values, nameOf, onCancel, onSaved }) {
+  const [name, setName] = useState(values['이름'] || '')
+  const [text, setText] = useState(values['글'] || '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save() {
+    const fields = { 이름: cleanName(name), 글: text.replace(/\r/g, '').replace(/\s+$/, '') }
+    const problem = nameProblem(fields['이름'], title, nameOf)
+    if (problem) return setError(problem)
+    if (fields['글'].length > 4000) return setError('글은 4000자까지 적을 수 있습니다.')
+    const changed = Object.keys(fields).filter((k) => fields[k] !== (values[k] || ''))
+    if (changed.length === 0) return onCancel()
+    setBusy(true)
+    setError('')
+    const { error: err } = await supabase.rpc('save_event_edit', { p_event_title: title, p_fields: fields, p_changed_keys: changed })
+    setBusy(false)
+    if (err) {
+      console.warn('[HistoryEditor] 저장하지 못했어요:', err)
+      return setError(friendlyError(err))
+    }
+    onSaved()
+  }
+
+  return (
+    <div className="ev-rest ev-editor">
+      <div className="ev-row ev-edit-row">
+        <label className="ev-row-label" htmlFor="ev-history-name">이름</label>
+        <div className="ev-row-body">
+          <input id="ev-history-name" type="text" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+      </div>
+      <div className="ev-row ev-edit-row">
+        <label className="ev-row-label" htmlFor="ev-history-text">글</label>
+        <div className="ev-row-body">
+          <textarea id="ev-history-text" className="ev-history-text" rows={Math.max(6, text.split('\n').length + 1)} value={text} onChange={(e) => setText(e.target.value)} />
+        </div>
+      </div>
+      <div className="char-edit-bar">
+        <span className="char-edit-bar-note">세계 역사 편집 · 쓴 그대로 보입니다</span>
+        {error && <span className="form-error" role="alert">{error}</span>}
+        <button type="button" className="button" onClick={onCancel} disabled={busy}>취소</button>
+        <button type="button" className="button primary" onClick={save} disabled={busy}>{busy ? '저장 중…' : '저장'}</button>
+      </div>
+    </div>
+  )
+}
+
+// 편집 모드 맨 아래 [이 사건 지우기] (진만). 지운 사건은 정리 전까지 관리 화면에서 되살릴 수 있다.
+export function RemoveEvent({ title, name }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function remove() {
+    if (!window.confirm(`'${name}' 사건을 지울까요?\n사이트에서 바로 사라지고, 정리 전까지 관리 화면에서 되살릴 수 있습니다.`)) return
+    setBusy(true)
+    setError('')
+    const { error: err } = await supabase.rpc('remove_event', { p_title: title })
+    setBusy(false)
+    if (err) {
+      console.warn('[RemoveEvent] 사건을 지우지 못했어요:', err)
+      return setError(friendlyError(err))
+    }
+    window.location.hash = '#/events'
+    window.location.reload()
+  }
+  return (
+    <section className="char-remove" aria-label="사건 지우기">
+      <button type="button" className="link-button char-remove-button" onClick={remove} disabled={busy}>{busy ? '지우는 중…' : '이 사건 지우기'}</button>
+      <p className="muted char-remove-note">지운 사건은 정리 전까지 관리 화면에서 되살릴 수 있습니다.</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '')
+
+// 지운 사건(정리 전) 목록과 [되살리기] (관리 화면)
+export function RemovedEvents() {
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  if (removedEvents.length === 0) return null
+  async function restore(ev) {
+    setBusy(ev.title)
+    setError('')
+    const { error: err } = await supabase.rpc('restore_event', { p_title: ev.title })
+    setBusy('')
+    if (err) {
+      console.warn('[RemovedEvents] 되살리지 못했어요:', err)
+      return setError(/already_filed/.test(err.message || '') ? '이미 파일에서 지운 사건이라 되살릴 수 없습니다.' : friendlyError(err))
+    }
+    window.location.hash = `#/events?s=${encodeURIComponent(ev.title)}`
+    window.location.reload()
+  }
+  return (
+    <div>
+      <ul className="removed-list">
+        {removedEvents.map((ev) => (
+          <li key={ev.title}>
+            <strong>{ev.title}</strong>
+            <span className="muted">{ev.kind === 'history' ? '세계 역사' : '세션 사건'} · {when(ev.removedAt)}에 {ev.nickname}님이 지움{ev.siteCreated ? ' · 사이트에서 만든 사건' : ''}</span>
+            <button type="button" className="link-button" onClick={() => restore(ev)} disabled={Boolean(busy)}>{busy === ev.title ? '되살리는 중…' : '되살리기'}</button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="form-error" role="alert">{error}</p>}
     </div>
   )
 }

@@ -23,10 +23,10 @@ drop policy if exists "event_edits_read" on public.event_edits;
 create policy "event_edits_read" on public.event_edits for select using (true);
 grant select on public.event_edits to anon, authenticated;
 
--- 사건의 여덟 칸 (timeline.md의 칸 이름 그대로. 사이트 src/lib/eventEdits.js와 같게 둔다)
+-- 사건 편집 칸: 이름 + 여덟 칸(timeline.md의 칸 이름 그대로) + 글(세계 역사). 사이트 src/lib/eventEdits.js의 EDIT_KEYS, supabase/site_events.sql과 같게 둔다
 create or replace function private.event_field_keys()
 returns text[] language sql immutable
-as $$ select array['출처', '요약', '장소', '관련 인물', '사명', '도입', '전개', '결말']; $$;
+as $$ select array['이름', '출처', '요약', '장소', '관련 인물', '사명', '도입', '전개', '결말', '글']; $$;
 
 -- 편집 저장 (진만): 칸 값은 글이고 칸마다 4000자 이하
 create or replace function public.save_event_edit(p_event_title text, p_fields jsonb, p_changed_keys text[])

@@ -45,7 +45,7 @@ async function get(path) {
   return res.json()
 }
 
-const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits, siteChars, removals] = await Promise.all([
+const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits, siteChars, removals, siteEvents, eventRemovals, eventOrders] = await Promise.all([
   get(`answers?select=*${filter}&order=created_at`),
   get(`proposals?select=*${filter}&order=created_at`),
   get('section_comments?select=*&order=created_at'),
@@ -57,6 +57,10 @@ const [answers, proposals, comments, members, characters, freeAll, edits, eventE
   // 사이트에서 만든·지운 인물 (정리 전). supabase/site_characters.sql
   get('site_characters?select=*&filed_at=is.null&order=created_at'),
   get('character_removals?select=*&filed_at=is.null&order=removed_at'),
+  // 사이트에서 만든·지운 사건, 바꾼 순서 (정리 전). supabase/site_events.sql
+  get('site_events?select=*&filed_at=is.null&order=created_at'),
+  get('event_removals?select=*&filed_at=is.null&order=removed_at'),
+  get('event_orders?select=*&verified_at=is.null&order=created_at.desc'),
 ])
 // 자유 질문 답은 창작자 답변이거나 채택된 것만 반영 대상
 const freeAnswers = freeAll.filter((x) => wantAll || x.by_creator || x.adopted_at)
@@ -182,6 +186,26 @@ if (siteChars.length) {
 if (removals.length) {
   lines.push('## 사이트에서 지운 인물 (진 확인 뒤 인물 파일 지우기)')
   for (const r of removals) lines.push(`- ${charName(r.character_slug)} (characters/${r.character_slug}.md) — ${r.nickname}님이 ${r.removed_at.slice(0, 10)}에 지움`)
+  lines.push('')
+}
+// 사이트에서 만든 사건: timeline.md에 '## 이름' 칸을 만든다(세션 사건은 여덟 칸 빈 줄, 세계 역사는 글). 칸 값은 위 사건 편집에 있다.
+if (siteEvents.length) {
+  lines.push('## 사이트에서 만든 사건 (timeline.md에 칸 만들기)')
+  for (const e of siteEvents) lines.push(`- ${e.title} — ${e.kind === 'history' ? '세계 역사' : '세션 사건'}, ${e.nickname}님이 ${e.created_at.slice(0, 10)}에 만듦`)
+  lines.push('')
+}
+// 바뀐 순서: 종류마다 마지막 목록으로 '## 순서'·'## 세계 역사' 목록을 다시 쓴다(순서 줄의 메모는 그 사건을 따라간다).
+const latestOrders = {}
+for (const o of eventOrders) latestOrders[o.kind] ||= o
+for (const o of Object.values(latestOrders)) {
+  lines.push(`## 바뀐 순서: ${o.kind === '순서' ? '연표 순서' : '세계 역사'} (${o.created_at.slice(0, 10)})`)
+  o.titles.forEach((t, i) => lines.push(`${i + 1}. ${t}`))
+  lines.push('')
+}
+// 지운 사건: 진이 확인하면 timeline.md에서 그 칸과 순서 줄을 지운다.
+if (eventRemovals.length) {
+  lines.push('## 사이트에서 지운 사건 (진 확인 뒤 timeline.md에서 지우기)')
+  for (const r of eventRemovals) lines.push(`- ${r.event_title} — ${r.nickname}님이 ${r.removed_at.slice(0, 10)}에 지움`)
   lines.push('')
 }
 lines.push(`가져온 시각: ${pulledAt}`)

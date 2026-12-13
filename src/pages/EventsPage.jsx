@@ -3,43 +3,17 @@ import { Link, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
 import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
-import EventEditor from '../components/EventEditor.jsx'
+import EventEditor, { HistoryEditor, RemoveEvent } from '../components/EventEditor.jsx'
+import NewEventDialog from '../components/NewEventDialog.jsx'
+import EventOrderEditor from '../components/EventOrderEditor.jsx'
 import { EditDot } from '../components/CharacterEditor.jsx'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import { EVENT_FIELDS, fieldLabel, useEventEdits, editedEvent, splitValue, splitMissions } from '../lib/eventEdits.js'
+import { ORDER_TITLE, HISTORY_TITLE, parseOrder, parseLinks } from '../lib/siteEvents.js'
 
 const FILE = 'timeline.md'
 const stripLinks = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-const ORDER_TITLE = (t) => t.startsWith('순서')
-const HISTORY_TITLE = (t) => t === '세계 역사'
-
-// '## 순서' 칸의 "1. [제목](#…) — 메모" 줄을 { n, title, note, link }로 바꾼다.
-function parseOrder(md) {
-  const steps = []
-  const notes = []
-  for (const line of (md || '').split('\n')) {
-    const m = /^(\d+)\.\s+(.*)$/.exec(line.trim())
-    if (m) {
-      const [head, ...rest] = m[2].split(/\s+—\s+/)
-      const outer = /→\s*\[([^\]]+)\]\(([^)]+)\)/.exec(head)
-      steps.push({
-        n: Number(m[1]),
-        title: stripLinks(head.replace(/\s*→.*$/, '')).trim(),
-        note: rest.join(' — ').trim(),
-        place: outer ? { label: outer[1], href: outer[2] } : null,
-      })
-    } else if (line.startsWith('- ')) {
-      notes.push(line.slice(2))
-    }
-  }
-  return { steps, notes }
-}
-
-// '## 세계 역사' 칸의 "- [제목](#…)" 줄에서 제목만 모은다.
-function parseLinks(md) {
-  return (md || '').split('\n').map((l) => /^- \[([^\]]+)\]/.exec(l.trim())?.[1]).filter(Boolean)
-}
 
 // 사건 연표: 가로 한 줄에 번호와 제목만 놓고, 누르면 아래에 그 사건의 자세한 설명이 열린다.
 // 순서 밖의 사건은 그 아래 따로 한 줄. 주소에 ?s=사건 이름이 있으면 그 사건을 열어 둔다.
@@ -50,7 +24,6 @@ export default function EventsPage() {
   const historySection = world.events.find((e) => HISTORY_TITLE(e.title))
   const { steps, notes } = parseOrder(orderSection?.markdown)
   const history = parseLinks(historySection?.markdown)
-  const byTitle = Object.fromEntries(world.events.map((e) => [e.title, e]))
   const ordered = new Set(steps.map((s) => s.title))
   const isHistory = new Set(history)
   const others = world.events.filter((e) => !ORDER_TITLE(e.title) && !HISTORY_TITLE(e.title) && !ordered.has(e.title) && !isHistory.has(e.title))
@@ -63,6 +36,10 @@ export default function EventsPage() {
   }, [target])
 
   const edits = useEventEdits()
+  const { isAdmin } = useAuth()
+  const [ordering, setOrdering] = useState(false)
+  // 화면에 보이는 이름: 편집 모드의 이름 칸(검증 전)이 있으면 그것, 없으면 처음 이름
+  const nameOf = (t) => editedEvent(t, edits.byTitle[t]).values['이름'] || t
   const toggle = (title) => setSelected((cur) => (cur === title ? null : title))
   const step = steps.find((s) => s.title === selected)
 
@@ -74,15 +51,22 @@ export default function EventsPage() {
       <section className="ev-section">
         <header className="ev-section-head">
           <h2 className="section-heading" id={orderSection ? `s-${orderSection.title}` : undefined}>연표</h2>
+          {supabase && isAdmin && !ordering && (
+            <div className="ev-admin-actions">
+              <NewEventDialog nameOf={nameOf} />
+              <button type="button" className="button" onClick={() => { setOrdering(true); setSelected(null) }}>순서 바꾸기</button>
+            </div>
+          )}
           {notes.length > 0 && (
             <div className="ev-notes">
               {notes.map((n) => <Markdown key={n} sourceFile={FILE} className="inline">{n}</Markdown>)}
             </div>
           )}
         </header>
+        {ordering ? <EventOrderEditor nameOf={nameOf} onCancel={() => setOrdering(false)} /> : (<>
         <ol className="ev-track">
           {steps.map((s) => (
-            <TrackNode key={s.n} label={String(s.n).padStart(2, '0')} title={s.title} active={selected === s.title} onClick={() => toggle(s.title)} />
+            <TrackNode key={s.n} label={String(s.n).padStart(2, '0')} title={s.title} name={nameOf(s.title)} active={selected === s.title} onClick={() => toggle(s.title)} />
           ))}
         </ol>
         {history.length > 0 && (
@@ -90,7 +74,7 @@ export default function EventsPage() {
             <h3 className="ev-track-label" id={`s-${historySection.title}`}>세계 역사</h3>
             <ul className="ev-track loose">
               {history.map((t) => (
-                <TrackNode key={t} label="◇" title={t} active={selected === t} onClick={() => toggle(t)} />
+                <TrackNode key={t} label="◇" title={t} name={nameOf(t)} active={selected === t} onClick={() => toggle(t)} />
               ))}
             </ul>
           </>
@@ -100,20 +84,20 @@ export default function EventsPage() {
             <h3 className="ev-track-label">순서 밖의 사건</h3>
             <ul className="ev-track loose">
               {others.map((e) => (
-                <TrackNode key={e.title} label="◆" title={e.title} active={selected === e.title} onClick={() => toggle(e.title)} />
+                <TrackNode key={e.title} label="◆" title={e.title} name={nameOf(e.title)} active={selected === e.title} onClick={() => toggle(e.title)} />
               ))}
             </ul>
           </>
         )}
+        </>)}
       </section>
 
-      {selected && (
+      {selected && !ordering && (
         <EventCard
           key={selected}
           number={step?.n}
           title={selected}
           note={step?.note}
-          event={byTitle[selected]}
           history={isHistory.has(selected)}
           edits={edits}
           onClose={() => setSelected(null)}
@@ -126,38 +110,43 @@ export default function EventsPage() {
 }
 
 // 연표의 점 하나: 번호(순서 밖은 ◆), 점, 제목
-function TrackNode({ label, title, active, onClick }) {
+function TrackNode({ label, title, name, active, onClick }) {
   return (
     <li className="ev-node-wrap" id={`s-${title}`}>
       <button type="button" className={active ? 'ev-node active' : 'ev-node'} aria-pressed={active} onClick={onClick}>
         <span className="ev-node-n">{label}</span>
         <span className="ev-node-dot" aria-hidden="true" />
-        <span className="ev-node-title">{title}</span>
+        <span className="ev-node-title">{name || title}</span>
       </button>
     </li>
   )
 }
 
-function EventCard({ number, title, note, event, history, edits, onClose }) {
+function EventCard({ number, title, note, history, edits, onClose }) {
   const { isAdmin } = useAuth()
   const [editing, setEditing] = useState(false)
   const { values, dotKeys } = editedEvent(title, edits.byTitle[title])
+  const nameOf = (t) => editedEvent(t, edits.byTitle[t]).values['이름'] || t
+  const onSaved = async () => { await edits.reload(); setEditing(false) }
   return (
     <article className="ev-card ev-detail threaded" data-thread-section={title}>
       <header className="ev-card-head">
-        <h3 className="ev-title"><span className="ev-detail-n">{number ? String(number).padStart(2, '0') : history ? '◇' : '◆'}</span>{title}</h3>
+        <h3 className="ev-title"><span className="ev-detail-n">{number ? String(number).padStart(2, '0') : history ? '◇' : '◆'}</span>{values['이름'] || title}{dotKeys.has('이름') && <EditDot />}</h3>
         <button type="button" className="ev-detail-close" onClick={onClose} aria-label="닫기">✕</button>
         <SectionThread sectionTitle={title} targetLabel={`사건 · ${title}`} />
-        {supabase && isAdmin && !history && !editing && (
+        {supabase && isAdmin && !editing && (
           <button type="button" className="char-edit-button ev-edit-button" onClick={() => setEditing(true)}>✎ 편집</button>
         )}
       </header>
       {note && <p className="ev-note">{note}</p>}
-      {history
-        ? (event?.markdown ? <EventDetails markdown={event.markdown} /> : <p className="muted ev-empty">아직 이 사건의 내용이 적혀 있지 않습니다.</p>)
-        : editing
-          ? <EventEditor title={title} values={values} onCancel={() => setEditing(false)} onSaved={async () => { await edits.reload(); setEditing(false) }} />
+      {editing
+        ? (history
+          ? <HistoryEditor title={title} values={values} nameOf={nameOf} onCancel={() => setEditing(false)} onSaved={onSaved} />
+          : <EventEditor title={title} values={values} nameOf={nameOf} onCancel={() => setEditing(false)} onSaved={onSaved} />)
+        : history
+          ? (values['글'] ? <HistoryText text={values['글']} dot={dotKeys.has('글')} /> : <p className="muted ev-empty">아직 이 사건의 내용이 적혀 있지 않습니다.</p>)
           : <EventFields values={values} dotKeys={dotKeys} />}
+      {editing && <RemoveEvent title={title} name={values['이름'] || title} />}
     </article>
   )
 }
@@ -264,27 +253,20 @@ function CastChips({ text }) {
   )
 }
 
-// 자세한 내용: 맨 위 줄마다 한 칸. "이름: 내용" 줄은 왼쪽에 이름을 작게 두고, 그냥 문장은 칸 전체에.
-// 들여 쓴 아래 줄은 그 칸 안에 가는 세로줄과 함께 붙인다.
-const LABEL_LINE = /^([^:[\]()]{1,24}):(?:\s+(.*))?$/
-function EventDetails({ markdown }) {
-  const items = []
-  for (const line of markdown.split('\n')) {
-    if (/^- /.test(line)) items.push({ head: line.slice(2), children: [] })
-    else if (items.length && /^\s+\S/.test(line)) items[items.length - 1].children.push(line.replace(/^ {2}/, ''))
-    else if (line.trim()) items.push({ head: line.trim(), children: [] })
-  }
+// 세계 역사 글: 쓴 그대로 보여 준다. 줄마다 한 줄, 빈 줄은 빈 줄, 줄 앞 빈칸만큼 안쪽으로, '- '로 시작하면 점을 붙인다.
+function HistoryText({ text, dot }) {
   return (
-    <div className="ev-rest">
-      {items.map((it, i) => {
-        const m = LABEL_LINE.exec(it.head)
+    <div className="ev-history">
+      {dot && <span className="ev-history-dot"><EditDot /> 검증 전 수정</span>}
+      {text.split('\n').map((line, i) => {
+        if (!line.trim()) return <div key={i} className="ev-history-blank" aria-hidden="true" />
+        const indent = /^[ \t]*/.exec(line)[0].replace(/\t/g, '  ').length
+        const body = line.trim()
+        const bullet = /^- /.test(body)
         return (
-          <div key={i} className={m ? 'ev-row' : 'ev-row plain'}>
-            {m && <span className="ev-row-label">{m[1]}</span>}
-            <div className="ev-row-body">
-              {(m ? m[2] : it.head) && <Markdown sourceFile={FILE} className="inline">{m ? m[2] : it.head}</Markdown>}
-              {it.children.length > 0 && <Markdown sourceFile={FILE} className="ev-row-sub">{it.children.join('\n')}</Markdown>}
-            </div>
+          <div key={i} className="ev-history-line" style={indent ? { paddingLeft: `${indent * 0.6}em` } : undefined}>
+            {bullet && <span className="ev-history-bullet" aria-hidden="true">•</span>}
+            <Markdown sourceFile={FILE} className="inline">{bullet ? body.slice(2) : body}</Markdown>
           </div>
         )
       })}

@@ -80,4 +80,14 @@
 - `supabase/event_edits.sql`을 SQL Editor에서 실행해 둔다(2026-12-09 실행함). 테이블 `event_edits`, 저장 `save_event_edit`(관리자만), 검증 `mark_event_edits_verified`.
 - 사건 페이지에서 세션 사건을 열면 관리자에게 "✎ 편집"이 보인다. 여덟 칸(출처·요약·장소·관련 인물·사명·도입·전개·결말)을 서식 없이 고친다: 글 칸은 줄마다 한 줄, 관련 인물은 고르기·이름 더하기, 사명은 인물마다 한 칸, 전개는 시노비가미면 사이클 칸. 사명 칸은 시노비가미가 아닌 사건에서 '목적'으로 보인다(파일 칸 이름은 그대로 사명).
 - 저장하면 바로 보이고 바뀐 칸에 점이 붙는다. 홈 "최근 바뀐 것"에도 나온다. `npm run inbox`에 검증 전 사건 편집이 나오고, timeline.md에 옮겨 적고 배포한 뒤 관리 화면 "캐릭터 편집" 탭 아래 "사건 편집 모두 검증함".
-- 칸 이름은 `src/lib/eventEdits.js`의 `EVENT_FIELDS`와 SQL의 `private.event_field_keys()`를 같게 둔다.
+- 칸 이름은 `src/lib/eventEdits.js`의 `EDIT_KEYS`(이름 + 여덟 칸 + 글)와 SQL의 `private.event_field_keys()`(event_edits.sql, site_events.sql 둘 다)를 같게 둔다.
+- 편집 모드 맨 앞에 "이름" 칸이 있다. 창고에서는 처음 이름(timeline.md의 ## 제목)으로 사건을 찾으므로 이름을 바꿔도 기록은 이어진다. 정리 때 ## 제목과 다른 파일의 링크를 새 이름으로 고친다.
+- 세계 역사도 "✎ 편집"으로 고친다: 이름 칸과 글 상자 하나. 글은 쓴 그대로(줄바꿈·빈 줄·줄 앞 빈칸·`- ` 점·링크) 저장하고 그대로 보인다.
+
+## 사건 만들기·지우기·순서 바꾸기 (진만)
+- `supabase/site_events.sql`을 SQL Editor에서 실행해 둔다. 표 `site_events`(만든 사건), `event_removals`(지운 사건), `event_orders`(순서를 바꿀 때마다 목록 전체 한 줄), 함수 `create_site_event`, `save_event_order`, `remove_event`, `restore_event`, `mark_site_events_filed`.
+- 사건 페이지 연표 위 [+ 사건 추가]: 종류(세션 사건/세계 역사), 이름, 자리("○○ 다음")를 고른다. 세션 사건은 여덟 칸이 빈 채로 만들어진다.
+- [순서 바꾸기]: 연표 순서와 세계 역사 목록에 ↑·↓가 생기고 [저장]한다. 순서 줄의 메모("— …")는 그 사건을 따라간다.
+- 편집 모드 맨 아래 [이 사건 지우기]. 지운 사건은 관리 화면 "캐릭터 편집" 탭에서 정리 전까지 되살릴 수 있다.
+- 화면을 그리기 전에 `src/lib/siteEvents.js`가 창고를 읽어 사건 목록(world.events)에 새 사건을 더하고, 지운 사건을 빼고, '## 순서'·'## 세계 역사' 칸 글을 새 순서로 다시 쓴다.
+- 정리: `npm run inbox`의 "사이트에서 만든 사건", "바뀐 순서", "사이트에서 지운 사건"을 timeline.md에 옮기고 배포한 뒤 관리 화면 [사건 파일에 옮김으로 표시].

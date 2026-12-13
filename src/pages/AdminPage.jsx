@@ -5,7 +5,9 @@ import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
 import { useCharacterEdits, overridesOf, EDITABLE_SECTIONS } from '../lib/characterEdits.jsx'
-import { useEventEdits, editedEvent, fieldsOf } from '../lib/eventEdits.js'
+import { useEventEdits, editedEvent, baseValues } from '../lib/eventEdits.js'
+import { siteCreatedEvents, removedEvents, changedOrders } from '../lib/siteEvents.js'
+import { RemovedEvents } from '../components/EventEditor.jsx'
 import { siteCreatedCharacters, removedCharacters } from '../lib/siteCharacters.js'
 import RemovedCharacters from '../components/RemovedCharacters.jsx'
 
@@ -56,7 +58,7 @@ export default function AdminPage() {
           {/* 새 의견 수는 탭에 보여야 하므로 숨겨 두고 계속 불러 둔다. */}
           <div role="tabpanel" hidden={tab !== 'new'}><NewOpinions onFresh={setFreshCount} /></div>
           {tab === 'inbox' && <div role="tabpanel"><Inbox /></div>}
-          {tab === 'edits' && <div role="tabpanel"><SiteCharactersReview /><CharacterEditsReview /><EventEditsReview /></div>}
+          {tab === 'edits' && <div role="tabpanel"><SiteCharactersReview /><CharacterEditsReview /><SiteEventsReview /><EventEditsReview /></div>}
           {tab === 'members' && <div role="tabpanel"><MemberList /></div>}
           {tab === 'weekly' && <div role="tabpanel"><WeeklyQuestionsAdmin /></div>}
         </>
@@ -646,7 +648,7 @@ function EventEditsReview() {
     .map(([title, history]) => {
       const pending = history.filter((r) => !r.verified_at)
       if (pending.length === 0) return null
-      const base = fieldsOf(world.events.find((e) => e.title === title)?.markdown)
+      const base = baseValues(title)
       const { values, dotKeys } = editedEvent(title, history)
       const changes = [...dotKeys].map((k) => ({ key: k, from: base[k] || '', to: values[k] || '' }))
       return { title, changes, who: [...new Set(pending.map((r) => r.nickname))].join(', '), count: pending.length, last: pending[0].created_at }
@@ -699,6 +701,72 @@ function EventEditsReview() {
         ))}
       </ul>
     </div>
+  )
+}
+
+// 사이트에서 만든 사건·지운 사건·바꾼 순서 (정리 전). 정리 때 Claude가 timeline.md에 옮기고 배포한 뒤 '사건 파일에 옮김'으로 표시한다.
+// (supabase/site_events.sql)
+function SiteEventsReview() {
+  const [loadedAt] = useState(() => new Date().toISOString())
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [error, setError] = useState('')
+  if (siteCreatedEvents.length === 0 && removedEvents.length === 0 && changedOrders.length === 0) return null
+
+  async function markFiled() {
+    if (!window.confirm('새 사건·순서는 timeline.md에 옮기고, 지운 사건은 timeline.md에서 지운 뒤 배포까지 마쳤나요?\n지운 사건은 이 뒤로 되살릴 수 없습니다.')) return
+    setBusy(true)
+    setError('')
+    const { data, error: err } = await supabase.rpc('mark_site_events_filed', { p_before: loadedAt })
+    setBusy(false)
+    if (err) {
+      console.warn('[AdminPage] 사건을 파일에 옮김으로 표시하지 못했어요:', err)
+      return setError(friendlyError(err))
+    }
+    setMsg(`${data ?? 0}개를 파일에 옮김으로 표시했습니다. 새로고침하면 목록에서 사라집니다.`)
+  }
+
+  return (
+    <section className="section-stack admin-site-characters">
+      <h2>사이트에서 만든·지운 사건, 바꾼 순서</h2>
+      {siteCreatedEvents.length > 0 && (
+        <>
+          <h3>새 사건 {siteCreatedEvents.length}</h3>
+          <ul className="removed-list">
+            {siteCreatedEvents.map((ev) => (
+              <li key={ev.title}>
+                <Link to={`/events?s=${encodeURIComponent(ev.title)}`}><strong>{ev.title}</strong></Link>
+                <span className="muted">{ev.kind === 'history' ? '세계 역사' : '세션 사건'} · {when(ev.createdAt)}에 {ev.nickname}님이 만듦</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {changedOrders.length > 0 && (
+        <>
+          <h3>바뀐 순서</h3>
+          <ul className="removed-list">
+            {changedOrders.map((o) => (
+              <li key={o.kind}>
+                <strong>{o.kind === '순서' ? '연표 순서' : '세계 역사'}</strong>
+                <span className="muted">{when(o.createdAt)} · {o.titles.join(' → ')}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {removedEvents.length > 0 && (
+        <>
+          <h3>지운 사건 {removedEvents.length}</h3>
+          <RemovedEvents />
+        </>
+      )}
+      <div>
+        <button type="button" className="button" onClick={markFiled} disabled={busy}>{busy ? '표시하는 중…' : '사건 파일에 옮김으로 표시'}</button>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {msg && <p className="form-ok" role="status">{msg}</p>}
+    </section>
   )
 }
 
