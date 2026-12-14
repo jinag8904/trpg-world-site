@@ -10,6 +10,7 @@ import { siteCreatedEvents, removedEvents, changedOrders } from '../lib/siteEven
 import { RemovedEvents } from '../components/EventEditor.jsx'
 import { siteCreatedCharacters, removedCharacters } from '../lib/siteCharacters.js'
 import RemovedCharacters from '../components/RemovedCharacters.jsx'
+import { unfiledGroups } from '../lib/characterGroups.js'
 
 // 긴 칸은 '이전 → 새 값' 한 줄 대신 새 글 전체를 따로 보여 준다. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
 const isLongKey = (k) => EDITABLE_SECTIONS.includes(k) || k === '관계'
@@ -58,7 +59,7 @@ export default function AdminPage() {
           {/* 새 의견 수는 탭에 보여야 하므로 숨겨 두고 계속 불러 둔다. */}
           <div role="tabpanel" hidden={tab !== 'new'}><NewOpinions onFresh={setFreshCount} /></div>
           {tab === 'inbox' && <div role="tabpanel"><Inbox /></div>}
-          {tab === 'edits' && <div role="tabpanel"><SiteCharactersReview /><CharacterEditsReview /><SiteEventsReview /><EventEditsReview /></div>}
+          {tab === 'edits' && <div role="tabpanel"><SiteCharactersReview /><CharacterEditsReview /><CharacterGroupsReview /><SiteEventsReview /><EventEditsReview /></div>}
           {tab === 'members' && <div role="tabpanel"><MemberList /></div>}
           {tab === 'weekly' && <div role="tabpanel"><WeeklyQuestionsAdmin /></div>}
         </>
@@ -706,6 +707,51 @@ function EventEditsReview() {
 
 // 사이트에서 만든 사건·지운 사건·바꾼 순서 (정리 전). 정리 때 Claude가 timeline.md에 옮기고 배포한 뒤 '사건 파일에 옮김'으로 표시한다.
 // (supabase/site_events.sql)
+// 인물 목록 무리: 확인 전 줄(새 무리·바뀐 이름·지운 무리). supabase/character_groups.sql
+function CharacterGroupsReview() {
+  const [loadedAt] = useState(() => new Date().toISOString())
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [error, setError] = useState('')
+  const rows = unfiledGroups()
+  if (rows.length === 0) return null
+
+  async function markFiled() {
+    if (!window.confirm('무리에 맞춰 characters/_index.md 등을 고치고 배포까지 마쳤나요?')) return
+    setBusy(true)
+    setError('')
+    const { data, error: err } = await supabase.rpc('mark_character_groups_filed', { p_before: loadedAt })
+    setBusy(false)
+    if (err) {
+      console.warn('[AdminPage] 무리를 확인함으로 표시하지 못했어요:', err)
+      return setError(friendlyError(err))
+    }
+    setMsg(`${data ?? 0}개를 확인함으로 표시했습니다. 새로고침하면 목록에서 사라집니다.`)
+  }
+
+  return (
+    <section className="section-stack admin-site-characters">
+      <h2>인물 목록 무리·하위 유파 {rows.length}</h2>
+      <ul className="removed-list">
+        {rows.map((g) => (
+          <li key={g.key}>
+            <strong>{g.label}</strong>
+            <span className="muted">
+              {g.parent ? `${g.parent}의 하위 유파 · ` : ''}
+              {g.removed_at ? '지움' : g.builtin ? `처음 이름 '${g.key}' · 고침` : g.label !== g.key ? `새로 만듦 · 처음 이름 '${g.key}'` : '새로 만듦'}
+              {g.description ? ` · 설명: ${g.description}` : ''}
+              {' · '}{when(g.updated_at)} · {g.nickname}님
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {msg && <p className="muted">{msg}</p>}
+      <button type="button" className="button" onClick={markFiled} disabled={busy}>{busy ? '표시하는 중…' : '무리 확인함으로 표시'}</button>
+    </section>
+  )
+}
+
 function SiteEventsReview() {
   const [loadedAt] = useState(() => new Date().toISOString())
   const [busy, setBusy] = useState(false)

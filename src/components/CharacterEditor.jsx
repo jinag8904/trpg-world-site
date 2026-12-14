@@ -1,12 +1,13 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { supabase, friendlyError } from '../lib/supabase.js'
 import world from '../lib/world.js'
 import CharacterPicker from './CharacterPicker.jsx'
 import IllustrationUpload from './IllustrationUpload.jsx'
-import { EDITABLE_KEYS, EDITABLE_SECTIONS, UNSET_WHEN_EMPTY, LINE_COLORS, LINE_MEANINGS, parseRelations, writeRelations, parseOthers, writeOthers, useCharacterEdits } from '../lib/characterEdits.jsx'
+import { groupList, schoolList, defaultGroupKey, defaultSchoolKey, defaultSubKey, parseListValue, writeListValue } from '../lib/characterGroups.js'
+import { EDITABLE_KEYS, EDITABLE_SECTIONS, LIST_KEY, UNSET_WHEN_EMPTY, LINE_COLORS, LINE_MEANINGS, parseRelations, writeRelations, parseOthers, writeOthers, useCharacterEdits } from '../lib/characterEdits.jsx'
 
 // 한 줄짜리 칸 (긴 칸은 아래 글 상자로, 관계는 맨 아래 입력 줄로 따로 보여 준다)
-const LINE_KEYS = EDITABLE_KEYS.filter((k) => !EDITABLE_SECTIONS.includes(k) && k !== '관계')
+const LINE_KEYS = EDITABLE_KEYS.filter((k) => !EDITABLE_SECTIONS.includes(k) && k !== '관계' && k !== LIST_KEY)
 const SLUGS = new Set(world.characters.map((c) => c.slug))
 const PEOPLE = [...world.characters].sort((a, b) => a.name.localeCompare(b.name, 'ko'))
 const EMPTY_ROW = { name: '', target: '', label: '', color: '', meet: '', thought: '' }
@@ -256,6 +257,56 @@ export function useCharacterEditForm({ character, values, base, onSaved }) {
   return { slug: character?.slug, artRef, form, setField, rel, setRow, addRow, removeRow, moveRel, setOther, addOther, removeOther, songs, setSong, moveSong, addSong, removeSong, busy, error, msg, save, restore, restoreFile, resetForms }
 }
 
+// 목록 분류: 인물 목록의 무리와(닌자면) 유파·하위 유파. 편집 모드 맨 위 인적사항의 직업/소속 칸 바로 뒤에 둔다. 처음 값은 표(characters/_index.md 등)로 나눈 자리이고,
+// 표와 같은 자리를 고르면 빈 값으로 둔다(그대로 두면 저장되지 않음). (src/lib/characterGroups.js)
+const LIST_GROUPS = groupList()
+const LIST_SCHOOLS = schoolList()
+function ListGroupField({ ed, dotKeys }) {
+  const { form, setField, slug } = ed
+  const baseChar = world.characters.find((c) => c.slug === slug)
+  if (!baseChar) return null
+  const defGroup = defaultGroupKey(baseChar, LIST_GROUPS)
+  const defSchool = defGroup === '닌자' ? defaultSchoolKey(baseChar) : ''
+  const defSub = defSchool ? defaultSubKey(baseChar, LIST_SCHOOLS) : ''
+  const picked = parseListValue(form[LIST_KEY])
+  const known = picked.group && LIST_GROUPS.some((g) => g.key === picked.group)
+  const group = known ? picked.group : defGroup
+  const school = known ? picked.school : defSchool
+  const subs = LIST_SCHOOLS.find((x) => x.key === school)?.subs || []
+  const sub = known ? (subs.some((x) => x.key === picked.sub) ? picked.sub : '') : defSub
+  const set = (g, sc, sb) => {
+    const nextSchool = g === '닌자' ? sc : ''
+    const nextSub = nextSchool && (LIST_SCHOOLS.find((x) => x.key === nextSchool)?.subs || []).some((x) => x.key === sb) ? sb : ''
+    const same = g === defGroup && nextSchool === defSchool && nextSub === defSub
+    setField(LIST_KEY, same ? '' : writeListValue(g, nextSchool, nextSub))
+  }
+  return (
+    <div className="field list-group-field" role="group" aria-label={LIST_KEY}>
+      <span>
+        {LIST_KEY}
+        {dotKeys.has(LIST_KEY) && <EditDot />}
+      </span>
+      <span className="char-editor-input">
+        <select id="edit-list-group" aria-label="무리" value={group} onChange={(e) => set(e.target.value, school, sub)}>
+          {LIST_GROUPS.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
+        </select>
+        {group === '닌자' && (
+          <select id="edit-list-school" aria-label="유파" value={school} onChange={(e) => set(group, e.target.value, '')}>
+            <option value="">유파 없음</option>
+            {LIST_SCHOOLS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        )}
+        {group === '닌자' && subs.length > 0 && (
+          <select id="edit-list-sub" aria-label="하위 유파" value={sub} onChange={(e) => set(group, school, e.target.value)}>
+            <option value="">하위 유파 없음</option>
+            {subs.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        )}
+      </span>
+    </div>
+  )
+}
+
 // 페이지 맨 위: 한 줄짜리 13칸 + 테마곡 + 일러스트 + 수정 기록
 export function EditTopFields({ ed, dotKeys, history }) {
   const { form, setField, busy, songs, setSong, moveSong, addSong, removeSong } = ed
@@ -264,7 +315,8 @@ export function EditTopFields({ ed, dotKeys, history }) {
     <section className="char-editor" aria-label="한 줄짜리 칸 편집">
       <div className="char-editor-grid">
         {LINE_KEYS.filter((k) => k !== '테마곡' && k !== '일러스트').map((k) => (
-          <label key={k} className="field" htmlFor={`edit-${k}`}>
+          <Fragment key={k}>
+          <label className="field" htmlFor={`edit-${k}`}>
             <span>
               {k}
               {dotKeys.has(k) && <EditDot />}
@@ -281,6 +333,8 @@ export function EditTopFields({ ed, dotKeys, history }) {
               )}
             </span>
           </label>
+          {k === '직업/소속' && <ListGroupField ed={ed} dotKeys={dotKeys} />}
+          </Fragment>
         ))}
       </div>
 

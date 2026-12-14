@@ -45,7 +45,7 @@ async function get(path) {
   return res.json()
 }
 
-const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits, siteChars, removals, siteEvents, eventRemovals, eventOrders] = await Promise.all([
+const [answers, proposals, comments, members, characters, freeAll, edits, eventEdits, siteChars, removals, siteEvents, eventRemovals, eventOrders, charGroups] = await Promise.all([
   get(`answers?select=*${filter}&order=created_at`),
   get(`proposals?select=*${filter}&order=created_at`),
   get('section_comments?select=*&order=created_at'),
@@ -61,6 +61,8 @@ const [answers, proposals, comments, members, characters, freeAll, edits, eventE
   get('site_events?select=*&filed_at=is.null&order=created_at'),
   get('event_removals?select=*&filed_at=is.null&order=removed_at'),
   get('event_orders?select=*&verified_at=is.null&order=created_at.desc'),
+  // 인물 목록 무리: 새 무리·바뀐 이름·지운 무리 (확인 전). supabase/character_groups.sql
+  get('character_groups?select=*&filed_at=is.null&order=updated_at'),
 ])
 // 자유 질문 답은 창작자 답변이거나 채택된 것만 반영 대상
 const freeAnswers = freeAll.filter((x) => wantAll || x.by_creator || x.adopted_at)
@@ -206,6 +208,17 @@ for (const o of Object.values(latestOrders)) {
 if (eventRemovals.length) {
   lines.push('## 사이트에서 지운 사건 (진 확인 뒤 timeline.md에서 지우기)')
   for (const r of eventRemovals) lines.push(`- ${r.event_title} — ${r.nickname}님이 ${r.removed_at.slice(0, 10)}에 지움`)
+  lines.push('')
+}
+// 인물 목록 무리: 무리 목록·설명은 창고가 원본이라 확인만 한다. 인물의 '목록 분류'(위 캐릭터 편집)는 characters/_index.md 목록 분류 칸에 옮긴다.
+if (charGroups.length) {
+  lines.push('## 인물 목록 무리 (확인 전)')
+  for (const g of charGroups) {
+    const kind = g.parent ? `${g.parent}의 하위 유파` : '무리'
+    const what = g.removed_at ? `${kind} 지움` : g.builtin ? `처음부터 있던 것 고침 → 이름 '${g.label}'` : g.label !== g.key ? `새 ${kind}(이름 바꿈 → ${g.label})` : `새 ${kind}`
+    const desc = g.description ? `, 설명: ${g.description}` : ''
+    lines.push(`- ${g.key} — ${what}${desc}, ${g.nickname}님 ${String(g.updated_at).slice(0, 10)}`)
+  }
   lines.push('')
 }
 lines.push(`가져온 시각: ${pulledAt}`)

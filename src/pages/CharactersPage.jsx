@@ -4,33 +4,15 @@ import world, { unique, shortNameOf } from '../lib/world.js'
 import CharacterCard from '../components/CharacterCard.jsx'
 import NewCharacterDialog from '../components/NewCharacterDialog.jsx'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
+import { groupList, schoolList, groupKeyOf, schoolKeyOf, subKeyOf } from '../lib/characterGroups.js'
+import GroupManager from '../components/GroupDialog.jsx'
 
 const ALL = '전체'
 
-// 인물 페이지의 위쪽 탭(큰 무리). match: 이 무리에 드는 인물인지. 위에서부터 먼저 맞는 무리 하나에만 든다.
-// '시스템상'은 사실상 무소속이지만 규칙상 유파가 있는 닌자(나루세·치즈루·이츠와리)다.
-const GROUPS = [
-  { id: 'ninja', label: '닌자', match: (c) => /닌자 세력|시스템상/.test(c.affiliation || '') },
-  { id: 'esper', label: '이능력자', match: (c) => (c.affiliation || '').includes('사신 연합') },
-  { id: 'dosa', label: '도사', match: (c) => (c.affiliation || '').includes('도사') },
-  { id: 'agon', label: '아곤', match: (c) => c.session === '아곤' },
-]
-const OTHER = { id: 'other', label: '그 밖' }
-// 배경 인물(이야기에 다시 나오지 않는 인물)은 다른 무리에 넣지 않고 이 탭에만 모은다.
-const BACKGROUND = { id: 'background', label: '배경 인물' }
-const TABS = [{ id: 'all', label: ALL }, ...GROUPS, OTHER, BACKGROUND]
-
-// 닌자 탭 안의 유파 버튼. key: 소속 글에서 찾을 말
-const SCHOOLS = [
-  { id: 'hirasaka', label: '히라사카', key: '히라사카' },
-  { id: 'hasuba', label: '하스바', key: '하스바' },
-  { id: 'otogi', label: '오토기', key: '오토기' },
-  { id: 'kurama', label: '쿠라마', key: '쿠라마' },
-  { id: 'hagure', label: '하구레모노', key: '하구레모노' },
-  { id: 'oni', label: '오니의 혈통', key: '오니의 혈통' },
-]
-
-const groupOf = (c) => (c.background ? BACKGROUND.id : GROUPS.find((g) => g.match(c))?.id || OTHER.id)
+// 인물 페이지의 위쪽 탭(무리)과 닌자 유파 버튼은 src/lib/characterGroups.js. 편집 모드의 '목록 분류'로 고른 무리가 바로 반영된다.
+const GROUPS = groupList()
+const TABS = [{ id: 'all', key: null, label: ALL }, ...GROUPS]
+const SCHOOLS = schoolList()
 
 export default function CharactersPage() {
   const [params, setParams] = useSearchParams()
@@ -39,14 +21,41 @@ export default function CharactersPage() {
 
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'all'
   const school = tab === 'ninja' && SCHOOLS.some((s) => s.id === params.get('ryu')) ? params.get('ryu') : null
+  const schoolInfo = SCHOOLS.find((s) => s.id === school)
+  // 본류: 하위 유파에 들지 않은 그 유파 인물. 창고에 따로 두지 않고 하위 유파가 있는 유파에 버튼으로만 보인다.
+  const MAIN_ID = 'main'
+  const sub = schoolInfo?.subs.some((x) => x.id === params.get('sub')) || (schoolInfo?.subs.length && params.get('sub') === MAIN_ID) ? params.get('sub') : null
+  const subInfo = schoolInfo?.subs.find((x) => x.id === sub)
   const openTab = (id) => setParams(id === 'all' ? {} : { tab: id }, { replace: true })
   const openSchool = (id) => setParams(id ? { tab: 'ninja', ryu: id } : { tab: 'ninja' }, { replace: true })
+  const openSub = (id) => setParams(id ? { tab: 'ninja', ryu: school, sub: id } : { tab: 'ninja', ryu: school }, { replace: true })
+  const tabInfo = GROUPS.find((g) => g.id === tab)
 
   const creatorOptions = unique(world.characters.map((c) => c.creator))
-  const countOf = (id) => (id === 'all' ? world.characters.length : world.characters.filter((c) => groupOf(c) === id).length)
 
-  // 카드에 보이는 이름(약칭) 가나다순. 사이트에서 고친 약칭(검증 전)도 바로 따른다. 약칭이 같으면 풀네임으로 가른다.
+  // 사이트에서 고친 칸(검증 전)을 덮은 인물들. 목록 분류·약칭이 바로 반영된다.
   const edited = useEditedCharacters()
+  const groupIdOf = useMemo(() => {
+    const idByKey = Object.fromEntries(GROUPS.map((g) => [g.key, g.id]))
+    const m = new Map(edited.map((c) => [c.slug, idByKey[groupKeyOf(c, GROUPS)]]))
+    return (c) => m.get(c.slug)
+  }, [edited])
+  const countOf = (id) => (id === 'all' ? edited.length : edited.filter((c) => groupIdOf(c) === id).length)
+  // 무리 관리 창에 보일 유파·하위 유파 인원 (닌자 탭에 든 인물만 센다)
+  const { schoolCounts, subCounts } = useMemo(() => {
+    const sc = {}
+    const sb = {}
+    for (const c of edited) {
+      if (groupIdOf(c) !== 'ninja') continue
+      const k = schoolKeyOf(c, GROUPS)
+      if (k) sc[k] = (sc[k] || 0) + 1
+      const x = subKeyOf(c, GROUPS, SCHOOLS)
+      if (x) sb[x] = (sb[x] || 0) + 1
+    }
+    return { schoolCounts: sc, subCounts: sb }
+  }, [edited, groupIdOf])
+
+  // 카드에 보이는 이름(약칭) 가나다순. 약칭이 같으면 풀네임으로 가른다.
   const byCardName = useMemo(() => {
     const cardName = new Map(edited.map((c) => [c.slug, shortNameOf(c)]))
     const nameOf = (c) => cardName.get(c.slug) || shortNameOf(c)
@@ -55,20 +64,24 @@ export default function CharactersPage() {
 
   const list = useMemo(() => {
     const q = query.trim()
-    const key = SCHOOLS.find((s) => s.id === school)?.key
-    return world.characters.filter((c) => {
-      if (tab !== 'all' && groupOf(c) !== tab) return false
-      if (key && !(c.affiliation || '').includes(key)) return false
+    const key = schoolInfo?.key
+    const subKey = subInfo?.key
+    return edited.filter((c) => {
+      if (tab !== 'all' && groupIdOf(c) !== tab) return false
+      if (key && schoolKeyOf(c, GROUPS) !== key) return false
+      if (subKey && subKeyOf(c, GROUPS, SCHOOLS) !== subKey) return false
+      if (key && sub === MAIN_ID && subKeyOf(c, GROUPS, SCHOOLS)) return false
       if (q && !`${c.name} ${c.affiliation}`.includes(q)) return false
       if (creator !== ALL && c.creator !== creator) return false
       return true
     }).sort(byCardName)
-  }, [query, creator, tab, school, byCardName])
+  }, [query, creator, tab, schoolInfo, subInfo, sub, byCardName, edited, groupIdOf])
 
   return (
     <section className="page">
       <h1 className="page-title" data-wm="CHARACTERS">인물</h1>
 
+      <div className="char-tabs-bar">
       <div className="char-tabs" role="tablist" aria-label="인물 무리별로 보기">
         {TABS.map((t) => (
           <button
@@ -83,6 +96,10 @@ export default function CharactersPage() {
           </button>
         ))}
       </div>
+      <GroupManager counts={Object.fromEntries(GROUPS.map((g) => [g.id, countOf(g.id)]))} schoolCounts={schoolCounts} subCounts={subCounts} />
+      </div>
+
+      {tabInfo?.description && <p className="group-description">{tabInfo.description}</p>}
 
       {tab === 'ninja' && (
         <div className="chips school-chips" role="group" aria-label="유파로 거르기">
@@ -99,6 +116,23 @@ export default function CharactersPage() {
           ))}
         </div>
       )}
+      {schoolInfo?.description && <p className="group-description">{schoolInfo.description}</p>}
+      {schoolInfo && schoolInfo.subs.length > 0 && (
+        <div className="chips sub-school-chips" role="group" aria-label="하위 유파로 거르기">
+          {[{ id: null, label: ALL }, { id: MAIN_ID, label: '본류' }, ...schoolInfo.subs].map((x) => (
+            <button
+              key={x.id || 'all'}
+              type="button"
+              aria-pressed={sub === x.id}
+              className={sub === x.id ? 'chip chip-btn active' : 'chip chip-btn'}
+              onClick={() => openSub(x.id)}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {subInfo?.description && <p className="group-description">{subInfo.description}</p>}
 
       <div className="filters">
         <label className="field">

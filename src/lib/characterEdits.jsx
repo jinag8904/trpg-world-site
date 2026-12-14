@@ -9,7 +9,9 @@ export const EDITABLE_TOP = ['이름', '한 줄 소개', '대사', '약칭', '�
 export const EDITABLE_FACTS = ['직업/소속', '종족', '성별(여/남)', '나이', '취미', '버릇', '사상/신념']
 // 긴 칸: 인물 파일의 ## 칸 글 전체(파일 순서). 외면·내면·소속은 인적사항 줄을 뺀 나머지 글.
 export const EDITABLE_SECTIONS = ['소속', '능력', '배경 이야기', '외면', '내면', '연관 자료']
-export const EDITABLE_KEYS = [...EDITABLE_TOP, ...EDITABLE_FACTS, ...EDITABLE_SECTIONS, '관계']
+// 목록 분류: 인물 목록의 무리·유파 (src/lib/characterGroups.js). 파일에는 없는 칸이라 정리 때 _index.md 등에 맞춘다.
+export const LIST_KEY = '목록 분류'
+export const EDITABLE_KEYS = [...EDITABLE_TOP, ...EDITABLE_FACTS, ...EDITABLE_SECTIONS, '관계', LIST_KEY]
 // 비워 두면 [미정]으로 저장하는 칸 (약칭 같은 다섯 칸과 외면·내면·소속은 비워 두면 빈 글)
 export const UNSET_WHEN_EMPTY = ['한 줄 소개', '대사', ...EDITABLE_FACTS, '능력', '배경 이야기', '연관 자료']
 // 인적사항 칸이 들어 있는 인물 파일의 칸 (줄이 없을 때 이 칸 맨 위에 넣는다)
@@ -111,6 +113,7 @@ export function applyValues(character, values, overrideKeys) {
   const c = { ...character }
   const v = values
   if (overrideKeys.includes('이름')) c.name = stripLinks(v['이름']) || character.name
+  if (overrideKeys.includes(LIST_KEY)) c.listGroup = String(v[LIST_KEY] || '').trim()
   c.intro = v['한 줄 소개']
   c.quote = filled(v['대사']).replace(/^['‘"“]\s*/, '').replace(/\s*['’"”]$/, '')
   c.shortName = stripLinks(filled(v['약칭']))

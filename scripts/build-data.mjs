@@ -121,6 +121,8 @@ const characters = parseTable(fileText('characters/_index.md'))
       creator: stripLinks(row['창작자']),
       session: '', // README 세션 표에서 채운다 (아래)
       affiliation: stripLinks(row['공개 소속']),
+      // 목록 분류: 인물 목록의 무리·유파·하위 유파(예: "닌자 · 하스바", "일반인"). 비면 공개 소속·상태 줄로 나눈다. (src/lib/characterGroups.js)
+      listGroup: stripLinks(row['목록 분류'] || '').trim(),
       file: `characters/${slug}.md`,
     }
   })
@@ -240,7 +242,7 @@ for (const c of characters) {
   // 사이트 편집 모드에서 고칠 수 있는 칸의 파일 원래 값(가공하지 않은 글 그대로). 줄이 없으면 빈 글.
   // 맨 위 칸은 맨 위 덩어리에서, 인적사항 칸은 첫 줄로 나오는 곳(소속·외면·내면 칸)에서 찾는다.
   // 이름: 파일 맨 위 '# 제목' 줄. 사이트에서 바꾸면 정리 때 제목 줄만 고친다(파일 이름·주소는 그대로).
-  c.editable = { '이름': c.name }
+  c.editable = { '이름': c.name, '목록 분류': c.listGroup || '' }
   for (const key of EDITABLE_TOP) c.editable[key] = field(key)
   const body = md.slice(top.length)
   for (const key of EDITABLE_FACTS) {

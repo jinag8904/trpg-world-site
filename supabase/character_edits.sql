@@ -25,12 +25,13 @@ grant select on public.character_edits to anon, authenticated;
 
 -- 사이트에서 고칠 수 있는 칸 (세계관 파일의 칸 이름 그대로)
 -- 앞 15칸은 한 줄짜리(이름은 supabase/site_characters.sql, 일러스트는 그림 주소. supabase/character_art.sql 참고), 다음 6칸은 긴 칸(인물 파일의 ## 칸. 외면·내면·소속은 인적사항 줄을 뺀 나머지 글),
--- 마지막 관계는 관계 칸 글 전체(사이트의 입력 줄이 파일 모양 글로 바꿔 넣는다)
+-- 관계는 관계 칸 글 전체(사이트의 입력 줄이 파일 모양 글로 바꿔 넣는다)
+-- 목록 분류는 인물 목록의 무리·유파(예: "닌자 · 히라사카", 비우면 표를 보고 나눔. supabase/character_groups.sql)
 create or replace function private.editable_character_keys()
 returns text[] language sql immutable
 as $$ select array['이름', '한 줄 소개', '대사', '약칭', '원어 이름', '테마색', '테마곡', '일러스트',
   '직업/소속', '종족', '성별(여/남)', '나이', '취미', '버릇', '사상/신념',
-  '배경 이야기', '능력', '연관 자료', '외면', '내면', '소속', '관계']; $$;
+  '배경 이야기', '능력', '연관 자료', '외면', '내면', '소속', '관계', '목록 분류']; $$;
 
 -- 긴 칸 (글자 수 한도 3000자. 관계는 6000자, 나머지 칸은 300자)
 create or replace function private.long_character_keys()
