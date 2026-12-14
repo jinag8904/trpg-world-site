@@ -2002,3 +2002,12 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .ev-history-blank { height: 0.9em; }
 .ev-history-dot { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .ev-editor textarea.ev-history-text { font-family: inherit; white-space: pre; overflow-x: auto; }
+
+/* 금주의 질문 답변 좋아요 */
+.like { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+.like-button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; line-height: 1.4; cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease; }
+.like-button:hover:not(.is-static):not(:disabled) { color: var(--weekly-color, var(--accent)); border-color: var(--weekly-color, var(--accent)); }
+.like-button.is-liked { color: var(--weekly-color, var(--accent)); border-color: var(--weekly-color, var(--accent)); background: color-mix(in srgb, var(--weekly-color, var(--accent)) 12%, transparent); }
+.like-button.is-static { cursor: default; border-color: transparent; opacity: 0.75; }
+.like-button:disabled { cursor: wait; }
+.like-error { font-size: 12px; color: var(--muted); }

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth.jsx'
 import { colorForAffiliation, imageSrc, centerOnFace, shortNameOf } from '../lib/world.js'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
 import settings from '../data/settings.json'
+import LikeButton from '../components/LikeButton.jsx'
 
 // 금주의 질문: 이번 주 질문, 내 캐릭터로 답 쓰기, 이번 주 답 목록.
 // 질문은 매주 월요일 0시(한국 시간)에 바뀐다(supabase/weekly_questions.sql). 지난 답은 보여 주지 않는다.
@@ -67,7 +68,8 @@ export function useWeeklyQuestion({ withAnswers = true } = {}) {
 
 export default function WeeklyQuestionPage() {
   const { round, answers, failed, reload } = useWeeklyQuestion()
-  const { member, nameOf } = useAuth()
+  const { member, nameOf, userId } = useAuth()
+  const likes = useWeeklyLikes(round?.week_start, answers, userId)
   const location = useLocation()
   // 사이트 편집 모드로 고친 칸(검증 전 그림 등)을 덮은 인물 목록
   const characters = useEditedCharacters()
@@ -119,6 +121,13 @@ export default function WeeklyQuestionPage() {
                     </span>
                   </div>
                   <p className="weekly-answer-body">{a.body}</p>
+                  <LikeButton
+                    answerId={a.id}
+                    likes={likes.of(a.id).likes}
+                    liked={likes.of(a.id).liked}
+                    canLike={Boolean(member) && a.user_id !== userId}
+                    onChange={(v) => likes.set(a.id, v)}
+                  />
                 </li>
               )
             })}
@@ -127,6 +136,30 @@ export default function WeeklyQuestionPage() {
       )}
     </section>
   )
+}
+
+// 답변마다 좋아요 수와 내가 눌렀는지 (supabase/weekly_likes.sql). 표가 아직 없으면 조용히 0으로 둔다.
+function useWeeklyLikes(weekStart, answers, userId) {
+  const [byId, setById] = useState({})
+  useEffect(() => {
+    if (!supabase || !weekStart || answers.length === 0) return
+    let alive = true
+    supabase.rpc('weekly_like_counts', { p_week: weekStart }).then(({ data, error }) => {
+      if (!alive) return
+      if (error) {
+        if (error.code !== 'PGRST202') console.warn('[좋아요] 숫자를 불러오지 못했어요:', error)
+        return
+      }
+      const next = {}
+      for (const r of data || []) next[r.answer_id] = { likes: Number(r.likes) || 0, liked: Boolean(r.liked) }
+      setById(next)
+    })
+    return () => { alive = false }
+  }, [weekStart, answers, userId])
+  return {
+    of: (id) => byId[id] || { likes: 0, liked: false },
+    set: (id, v) => setById((m) => ({ ...m, [id]: v })),
+  }
 }
 
 // 그 주 날짜: "12월 7일 – 12월 13일"
