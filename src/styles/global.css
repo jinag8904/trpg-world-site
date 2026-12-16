@@ -2074,3 +2074,39 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .ev-drag-track .ev-node-wrap.drop-before::before { left: -1px; }
 .ev-drag-track .ev-node-wrap.drop-after::after { right: -1px; }
 .ev-drag-empty { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 64px; color: var(--muted); font-size: 13px; border: 1px dashed var(--line); border-radius: 8px; }
+
+/* 배경(장점·단점) — 색으로만 나눈다 (src/components/BackgroundList.jsx) */
+:root { --bg-plus: #3f72b5; --bg-minus: #b8433f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --bg-plus: #7fa8de; --bg-minus: #e07f7b; } }
+:root[data-theme='dark'] { --bg-plus: #7fa8de; --bg-minus: #e07f7b; }
+.bg-list { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.bg-row { border-bottom: 1px solid var(--line); }
+.bg-row-head { width: 100%; display: grid; grid-template-columns: 10px auto auto 1fr; align-items: baseline; column-gap: 10px; padding: 9px 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bg-row-head:disabled { cursor: default; }
+.bg-row-head:not(:disabled):hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.bg-dot { width: 7px; height: 7px; border-radius: 50%; align-self: start; margin-top: 0.62em; display: inline-block; }
+.bg-row.plus .bg-dot, .bg-edit-row.plus .bg-dot { background: var(--bg-plus); }
+.bg-row.minus .bg-dot, .bg-edit-row.minus .bg-dot { background: var(--bg-minus); }
+.bg-name { font-weight: 700; white-space: nowrap; }
+.bg-row.plus .bg-name { color: var(--bg-plus); }
+.bg-row.minus .bg-name { color: var(--bg-minus); }
+.bg-points { font-family: var(--font-mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; white-space: nowrap; }
+.bg-desc { font-size: 14px; color: var(--muted); line-height: 1.55; min-width: 0; }
+.bg-row-head:not(:has(.bg-points)) .bg-desc { grid-column: 3 / -1; }
+.bg-effect { padding: 0 4px 10px 21px; font-size: 13.5px; line-height: 1.7; }
+.bg-effect p { margin: 0; }
+.bg-section { margin-bottom: 36px; }
+.bg-section .bg-list { margin-top: 4px; }
+.bg-edit-row { padding-left: 12px; }
+.bg-edit-row::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; }
+.bg-edit-row.plus::before { background: var(--bg-plus); }
+.bg-edit-row.minus::before { background: var(--bg-minus); }
+.bg-edit-head { display: grid; grid-template-columns: auto minmax(120px, 1fr) 72px auto; gap: 8px; align-items: center; }
+.bg-edit-kind { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.bg-edit-kind button { padding: 4px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.plus .bg-edit-kind button.on { background: color-mix(in srgb, var(--bg-plus) 22%, transparent); color: var(--bg-plus); font-weight: 700; }
+.minus .bg-edit-kind button.on { background: color-mix(in srgb, var(--bg-minus) 22%, transparent); color: var(--bg-minus); font-weight: 700; }
+.bg-edit-effect { align-items: start; }
+.bg-edit-effect span { padding-top: 6px; }
+.bg-edit-effect textarea { width: 100%; resize: vertical; line-height: 1.6; font-size: 13px; }
+@media (max-width: 640px) { .bg-edit-head { grid-template-columns: auto 1fr 64px auto; } }

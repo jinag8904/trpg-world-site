@@ -13,6 +13,8 @@ import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
 import { EditDot, useCharacterEditForm, EditTopFields, EditSections, EditRelations, EditBar, RemoveCharacter } from '../components/CharacterEditor.jsx'
 import { completenessOf, shownLevelOf, useCompleteBadges } from '../lib/completeness.js'
 import CompleteBadge, { CompleteBadgeAdmin } from '../components/CompleteBadge.jsx'
+import BackgroundList from '../components/BackgroundList.jsx'
+import { splitBackgrounds } from '../lib/backgrounds.js'
 
 // 편집 상태에서 탭마다 보이는 긴 칸
 const PROFILE_EDIT_KEYS = ['소속', '능력', '외면', '내면', '연관 자료']
@@ -272,7 +274,21 @@ export default function CharacterDetailPage() {
       {tab === 'history' && !editing && (
         <div className="panel prose char-panel" role="tabpanel" id="panel-history" aria-labelledby="tab-history">
           {historySections.length > 0 ? (
-            historySections.map((s) => <Section key={s.title} title={s.title} markdown={s.markdown} file={file} character={character} dot={dotKeys.has(s.title)} />)
+            historySections.map((s) => {
+              // 배경 이야기 칸 맨 아래 '### 배경'은 글과 따로, 글보다 위에 배경 목록으로 보여 준다(2026-12-16)
+              const { story, items } = splitBackgrounds(s.markdown)
+              return (
+                <div key={s.title}>
+                  {items.length > 0 && (
+                    <section className="char-section bg-section">
+                      <div className="char-section-head"><h2 id="s-배경">배경</h2></div>
+                      <BackgroundList items={items} file={file} />
+                    </section>
+                  )}
+                  <Section title={s.title} markdown={story} file={file} character={character} dot={dotKeys.has(s.title)} />
+                </div>
+              )
+            })
           ) : (
             <Section title="배경 이야기" markdown="" file={file} character={character} />
           )}

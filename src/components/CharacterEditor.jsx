@@ -4,6 +4,7 @@ import world from '../lib/world.js'
 import CharacterPicker from './CharacterPicker.jsx'
 import IllustrationUpload from './IllustrationUpload.jsx'
 import { groupList, schoolList, defaultGroupKey, defaultSchoolKey, defaultSubKey, parseListValue, writeListValue } from '../lib/characterGroups.js'
+import { splitBackgrounds, joinBackgrounds } from '../lib/backgrounds.js'
 import { EDITABLE_KEYS, EDITABLE_SECTIONS, LIST_KEY, UNSET_WHEN_EMPTY, LINE_COLORS, LINE_MEANINGS, parseRelations, writeRelations, parseOthers, writeOthers, useCharacterEdits } from '../lib/characterEdits.jsx'
 
 // 한 줄짜리 칸 (긴 칸은 아래 글 상자로, 관계는 맨 아래 입력 줄로 따로 보여 준다)
@@ -396,7 +397,7 @@ export function EditSections({ ed, keys, dotKeys }) {
   const { form, setField } = ed
   return (
     <div className="char-editor-long">
-      {keys.map((k) => (
+      {keys.map((k) => k === '배경 이야기' ? <EditStory key={k} ed={ed} dot={dotKeys.has(k)} /> : (
         <section key={k} className="char-section">
           <div className="char-section-head">
             <h2><label htmlFor={`edit-${k}`}>{k}</label>{dotKeys.has(k) && <EditDot />}</h2>
@@ -412,6 +413,78 @@ export function EditSections({ ed, keys, dotKeys }) {
         </section>
       ))}
     </div>
+  )
+}
+
+// 배경 이야기 편집: 글 상자 + 배경 목록(장점·단점). 둘을 합쳐 '배경 이야기' 칸 하나로 저장한다. (src/lib/backgrounds.js)
+let bgSeq = 0
+const EMPTY_BG = { plus: true, name: '', points: '', desc: '', effect: '' }
+function EditStory({ ed, dot }) {
+  const k = '배경 이야기'
+  const { setField } = ed
+  // 처음 한 번 나눠 두고, 바뀔 때마다 다시 합쳐 칸에 넣는다 (이름 빈 줄은 입력 중에도 화면에 남긴다)
+  const [story, setStory] = useState(() => splitBackgrounds(ed.form[k]).story)
+  const [items, setItems] = useState(() => splitBackgrounds(ed.form[k]).items.map((b) => ({ ...b, id: ++bgSeq })))
+  const save = (nextStory, nextItems) => {
+    setStory(nextStory)
+    setItems(nextItems)
+    setField(k, joinBackgrounds(nextStory, nextItems))
+  }
+  const change = (id, patch) => save(story, items.map((b) => (b.id === id ? { ...b, ...patch } : b)))
+  const move = (id, to) => {
+    const i = items.findIndex((x) => x.id === id)
+    if (i < 0 || i === to) return
+    const arr = [...items]
+    const [item] = arr.splice(i, 1)
+    arr.splice(Math.max(0, Math.min(to, arr.length)), 0, item)
+    save(story, arr)
+  }
+  const { grip, rowProps } = useRowDrag((list, id, to) => move(id, to), items)
+  return (
+    <>
+      <section className="char-section bg-section">
+        <div className="char-section-head">
+          <h2>배경</h2>
+        </div>
+        <div className="rel-editor" data-drag-box>
+          {items.map((b) => (
+            <div key={b.id} {...rowProps('bg', b.id, `rel-editor-row bg-edit-row ${b.plus ? 'plus' : 'minus'}`)}>
+              <div className="bg-edit-head">
+                <span className="bg-edit-kind" role="group" aria-label="장점·단점">
+                  <button type="button" className={b.plus ? 'on' : ''} aria-pressed={b.plus} onClick={() => change(b.id, { plus: true })}>장점</button>
+                  <button type="button" className={b.plus ? '' : 'on'} aria-pressed={!b.plus} onClick={() => change(b.id, { plus: false })}>단점</button>
+                </span>
+                <input type="text" aria-label="배경 이름" placeholder="배경 이름" maxLength={30} value={b.name} onChange={(e) => change(b.id, { name: e.target.value })} />
+                <input type="text" className="bg-edit-points" aria-label="공적점" placeholder="공적점" inputMode="numeric" maxLength={3} value={b.points} onChange={(e) => change(b.id, { points: e.target.value.replace(/\D/g, '') })} />
+                <RowActions grip={grip('bg', b.id)} what="배경" onRemove={() => save(story, items.filter((x) => x.id !== b.id))} />
+              </div>
+              <label className="rel-editor-sub">
+                <span>설명</span>
+                <input type="text" placeholder="왜 이런 배경이 붙었는지 한 줄" maxLength={200} value={b.desc} onChange={(e) => change(b.id, { desc: e.target.value })} />
+              </label>
+              <label className="rel-editor-sub bg-edit-effect">
+                <span>효과</span>
+                <textarea rows={Math.max(2, b.effect.split('\n').reduce((n, l) => n + 1 + Math.floor(l.length / 42), 0))} maxLength={1000} placeholder="줄마다 한 문장" value={b.effect} onChange={(e) => change(b.id, { effect: e.target.value })} />
+              </label>
+            </div>
+          ))}
+          <button type="button" className="link-button rel-editor-add" onClick={() => save(story, [...items, { ...EMPTY_BG, id: ++bgSeq }])}>+ 배경 추가</button>
+        </div>
+      </section>
+      <section className="char-section">
+        <div className="char-section-head">
+          <h2><label htmlFor="edit-배경-이야기">{k}</label>{dot && <EditDot />}</h2>
+        </div>
+        <textarea
+          id="edit-배경-이야기"
+          maxLength={3000}
+          rows={Math.min(18, Math.max(3, story.split('\n').length + Math.floor(story.length / 70) + 1))}
+          value={story}
+          placeholder="미정"
+          onChange={(e) => save(e.target.value, items)}
+        />
+      </section>
+    </>
   )
 }
 
