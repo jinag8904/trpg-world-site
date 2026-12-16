@@ -11,6 +11,7 @@ import RelationMapPage from './pages/RelationMapPage.jsx'
 import QuestionsPage from './pages/QuestionsPage.jsx'
 import ProposalsPage from './pages/ProposalsPage.jsx'
 import WeeklyQuestionPage from './pages/WeeklyQuestionPage.jsx'
+import WeeklyArchivePage from './pages/WeeklyArchivePage.jsx'
 import QuizListPage from './pages/QuizListPage.jsx'
 import QuizPage from './pages/QuizPage.jsx'
 import PlaylistPage from './pages/PlaylistPage.jsx'
@@ -34,6 +35,7 @@ export default function App() {
         <Route path="/questions" element={<QuestionsPage />} />
         <Route path="/proposals" element={<ProposalsPage />} />
         <Route path="/weekly" element={<WeeklyQuestionPage />} />
+        <Route path="/weekly/archive" element={<WeeklyArchivePage />} />
         <Route path="/quiz" element={<QuizListPage />} />
         <Route path="/quiz/:topic" element={<QuizPage />} />
         <Route path="/playlist" element={<PlaylistPage />} />

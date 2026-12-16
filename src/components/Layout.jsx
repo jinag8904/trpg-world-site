@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import world from '../lib/world.js'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
@@ -32,11 +32,15 @@ export default function Layout({ children }) {
   const theme = useTheme()
 
   // 페이지가 바뀌면 메뉴를 닫고, ?s=제목이 있으면 그 칸으로 내려간다.
+  // 같은 페이지에서 거르기·고르기로 주소 뒤쪽(?tab=, ?c= 등)만 바뀌면 보던 자리를 그대로 둔다.
+  const lastPath = useRef(null)
   useEffect(() => {
     setOpen(false)
+    const samePage = lastPath.current === location.pathname
+    lastPath.current = location.pathname
     const s = new URLSearchParams(location.search).get('s')
     if (!s) {
-      window.scrollTo(0, 0)
+      if (!samePage) window.scrollTo(0, 0)
       return
     }
     const timer = setTimeout(() => {

@@ -2037,3 +2037,40 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .group-description { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
 .sub-school-chips { margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
 .sub-school-chips .chip { font-size: 12px; }
+
+/* 금주의 질문 답변 모아 보기 (WeeklyArchivePage) */
+.weekly-archive-link { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 700; color: var(--accent); text-decoration: none; }
+.weekly-archive-link:hover { text-decoration: underline; }
+.weekly-archive-back { margin: 0 0 4px; font-size: 14px; }
+.weekly-archive-back a { color: var(--muted); text-decoration: none; }
+.weekly-archive-back a:hover { color: var(--fg); }
+.weekly-archive-modes { margin: 4px 0 18px; }
+.weekly-archive-questions { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.weekly-archive-question { appearance: none; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; cursor: pointer; transition: border-color 0.15s ease; }
+.weekly-archive-question:hover { border-color: var(--muted); }
+.weekly-archive-question.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.weekly-archive-question-body { font-weight: 700; }
+.weekly-archive-question-meta { font-size: 12px; color: var(--muted); }
+.weekly-archive-hero { margin-bottom: 18px; }
+.weekly-pick-card { appearance: none; padding: 0; font: inherit; text-align: inherit; cursor: pointer; }
+.weekly-pick-card.is-on { border-color: var(--card-color); box-shadow: 0 0 0 2px var(--card-color); }
+.weekly-pick-card.is-on .char-card-art { background: color-mix(in srgb, var(--card-color) 60%, var(--surface-2)); }
+.weekly-pick-card.is-on .char-card-art img { filter: none; }
+.weekly-archive-person { grid-column: 1 / -1; margin: 6px 0 10px; padding: 16px 18px; border: 1px solid var(--weekly-color, var(--line)); border-radius: var(--radius); background: color-mix(in srgb, var(--weekly-color, var(--line)) 5%, var(--surface)); }
+.weekly-archive-person .weekly-answers { margin-top: 12px; }
+.weekly-archive-q { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.weekly-archive-date { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.ev-order-editor section + section { margin-top: 18px; }
+.ev-chip-move { padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 11px; cursor: pointer; line-height: 1; }
+.ev-chip-move:hover:not(:disabled) { color: var(--text); }
+.ev-chip-move:disabled { opacity: 0.3; cursor: default; }
+.ev-order-help { margin: 6px 0 0; font-size: 13px; }
+.ev-drag-track { min-height: 72px; border-radius: 8px; transition: background 0.15s ease; }
+.ev-drag-track.drop-target { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.ev-drag-track .ev-node-wrap { cursor: grab; position: relative; }
+.ev-drag-track .ev-node { cursor: grab; }
+.ev-drag-track .ev-node-wrap.dragging { opacity: 0.35; }
+.ev-drag-track .ev-node-wrap.drop-before::before, .ev-drag-track .ev-node-wrap.drop-after::after { content: ""; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--accent); }
+.ev-drag-track .ev-node-wrap.drop-before::before { left: -1px; }
+.ev-drag-track .ev-node-wrap.drop-after::after { right: -1px; }
+.ev-drag-empty { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 64px; color: var(--muted); font-size: 13px; border: 1px dashed var(--line); border-radius: 8px; }

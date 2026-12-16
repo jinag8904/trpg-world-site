@@ -8,7 +8,7 @@ import settings from '../data/settings.json'
 import LikeButton from '../components/LikeButton.jsx'
 
 // 금주의 질문: 이번 주 질문, 내 캐릭터로 답 쓰기, 이번 주 답 목록.
-// 질문은 매주 월요일 0시(한국 시간)에 바뀐다(supabase/weekly_questions.sql). 지난 답은 보여 주지 않는다.
+// 질문은 매주 월요일 0시(한국 시간)에 바뀐다(supabase/weekly_questions.sql). 지난 답은 답변 모아 보기(WeeklyArchivePage)에서 본다.
 // 답은 프로필에 기록하지 않는다.
 
 const MAX_LENGTH = Number(settings.weeklyAnswerMaxLength) > 0 ? Number(settings.weeklyAnswerMaxLength) : 200
@@ -100,6 +100,7 @@ export default function WeeklyQuestionPage() {
             {supabase && !member && (
               <Link className="button primary weekly-login" to="/account" state={{ back: location.pathname }}>로그인하고 답하기</Link>
             )}
+            <Link className="weekly-archive-link" to="/weekly/archive">답변 모아 보기 →</Link>
           </div>
           {member && myCharacters.length > 0 && (
             <MyAnswers characters={myCharacters} answers={answers} onChanged={reload} />
@@ -163,7 +164,8 @@ function useWeeklyLikes(weekStart, answers, userId) {
 }
 
 // 그 주 날짜: "12월 7일 – 12월 13일"
-function weekRange(weekStart) {
+// eslint-disable-next-line react-refresh/only-export-components
+export function weekRange(weekStart) {
   const start = new Date(`${weekStart}T00:00:00+09:00`)
   if (Number.isNaN(start.getTime())) return ''
   const end = new Date(start.getTime() + 6 * 86400000)
@@ -181,13 +183,14 @@ function untilNext(weekStart) {
   return days >= 1 ? `새 질문까지 ${days}일` : `새 질문까지 ${Math.max(1, Math.ceil(left / 3600000))}시간`
 }
 
-const colorStyle = (ch) => {
+// eslint-disable-next-line react-refresh/only-export-components
+export const colorStyle = (ch) => {
   const color = ch?.themeColor || colorForAffiliation(ch?.affiliation)?.colors.stroke
   return color ? { '--weekly-color': color } : undefined
 }
 
 // 동그란 얼굴 그림(없으면 실루엣). 얼굴 자리를 가운데에 둔다.
-function Avatar({ character }) {
+export function Avatar({ character }) {
   const art = character?.illustrationSmall || character?.illustration
   return (
     <span className={art ? 'weekly-avatar' : 'weekly-avatar is-placeholder'} aria-hidden="true">
@@ -198,7 +201,8 @@ function Avatar({ character }) {
 
 // 내 캐릭터로 답하기: 얼굴 동그라미를 한 줄로 늘어놓고, 고른 캐릭터 하나의 답 칸만 아래에 연다.
 // 답한 캐릭터는 테마색 테두리와 ✓가 붙는다.
-function MyAnswers({ characters, answers, onChanged }) {
+// weekStart를 주면 그 주의 지난 질문에 답한다(답변 모아 보기). 없으면 이번 주 질문.
+export function MyAnswers({ characters, answers, onChanged, weekStart }) {
   const [selected, setSelected] = useState(null)
   const answeredCount = characters.filter((c) => answers.some((a) => a.character_slug === c.slug)).length
   const current = characters.find((c) => c.slug === selected) || null
@@ -236,6 +240,7 @@ function MyAnswers({ characters, answers, onChanged }) {
           key={current.slug}
           character={current}
           answer={answers.find((a) => a.character_slug === current.slug)}
+          weekStart={weekStart}
           onChanged={onChanged}
           onClose={() => setSelected(null)}
         />
@@ -245,7 +250,10 @@ function MyAnswers({ characters, answers, onChanged }) {
 }
 
 // 고른 캐릭터 하나의 답 칸: 답이 없으면 바로 쓰기, 있으면 보기·고치기·지우기
-function MyAnswer({ character, answer, onChanged, onClose }) {
+function MyAnswer({ character, answer, onChanged, onClose, weekStart }) {
+  // 지난 질문: 이미 단 답이 있으면 그 답의 주, 없으면 받은 주. 이번 주 질문은 주를 보내지 않는다.
+  const week = answer?.week_start || weekStart
+  const weekArg = weekStart ? { p_week_start: week } : {}
   const [editing, setEditing] = useState(!answer)
   const [body, setBody] = useState(answer?.body || '')
   const [busy, setBusy] = useState(false)
@@ -261,7 +269,7 @@ function MyAnswer({ character, answer, onChanged, onClose }) {
     if (!text || text.length > MAX_LENGTH) return setError(ERRORS.bad_body)
     setBusy(true)
     setError('')
-    const { error: err } = await supabase.rpc('save_weekly_answer', { p_character_slug: character.slug, p_body: text })
+    const { error: err } = await supabase.rpc('save_weekly_answer', { ...weekArg, p_character_slug: character.slug, p_body: text })
     setBusy(false)
     if (err) {
       console.warn('[금주의 질문] 답을 저장하지 못했어요:', err)
@@ -274,7 +282,7 @@ function MyAnswer({ character, answer, onChanged, onClose }) {
   async function remove() {
     if (!window.confirm(`${character.name}의 답을 지울까요?`)) return
     setBusy(true)
-    const { error: err } = await supabase.rpc('delete_weekly_answer', { p_character_slug: character.slug })
+    const { error: err } = await supabase.rpc('delete_weekly_answer', { ...weekArg, p_character_slug: character.slug })
     setBusy(false)
     if (err) {
       console.warn('[금주의 질문] 답을 지우지 못했어요:', err)

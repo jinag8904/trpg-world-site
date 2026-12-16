@@ -91,8 +91,12 @@ export function characterForLabel(label) {
 
 // 세력에 속한 인물: 인물의 소속 글자에서 찾은 세력 이름이 그 세력 이름에 들어 있으면 그 세력 사람이다.
 // 세력 페이지 카드와 테마곡 플레이리스트가 같이 쓴다. list를 주면 그 목록(사이트에서 고친 인물)에서 찾는다.
+// 공개 소속 글이나 인물 목록의 '목록 분류'(무리 · 유파 · 하위 유파, 예: '닌자 · 히라사카')의 유파로 그 세력 사람을 모은다.
+// 맨 앞 무리 이름('닌자')은 보지 않는다. 같은 이름의 세력('닌자')에 모두 들어가 버리기 때문이다.
 export function factionMembers(faction, list = world.characters) {
   return list.filter((c) => {
+    const parts = String(c.listGroup || '').split('·').map((x) => x.trim()).filter(Boolean).slice(1)
+    if (parts.some((part) => faction.name.includes(part))) return true
     const key = colorForAffiliation(c.affiliation)?.key
     return Boolean(key) && faction.name.includes(key.split(' ')[0])
   })

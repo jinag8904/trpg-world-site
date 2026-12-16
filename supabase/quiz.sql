@@ -4,7 +4,7 @@
 --
 -- 주제(topic): answer(금주의 질문 답), quote(대사), profile(인적사항), belief(사상/신념), theme_song(테마곡), mixed(종합)
 -- 대사·인적사항·사상/신념·테마곡 문제는 사이트가 세계관 데이터로 만든다. 금주의 질문 답 문제만 창고에서 꺼낸다:
--- 지난 답은 진만 보는 것이라(weekly_answers 읽기 규칙), 누구 답인지는 빼고 보내고 답을 낸 뒤에만 알려 준다.
+-- 누구 답인지는 빼고 보내고 답을 낸 뒤에만 알려 준다. 검토한 답만 낸다(아래).
 
 create table if not exists public.quiz_results (
   id uuid primary key default gen_random_uuid(),
@@ -19,45 +19,31 @@ create table if not exists public.quiz_results (
 alter table public.quiz_results enable row level security;
 revoke all on public.quiz_results from anon, authenticated;
 
--- 답 속 그 인물의 이름(전체 이름과 이름 낱말)을 ○○로 가린다. 긴 것부터 바꾼다.
-create or replace function private.mask_character_name(p_body text, p_name text)
-returns text language plpgsql immutable
-as $$
-declare
-  v_body text := p_body;
-  w text;
-begin
-  if p_name is null or p_name = '' then return v_body; end if;
-  for w in
-    select t from (
-      select p_name as t
-      union
-      select regexp_split_to_table(p_name, '\s+')
-    ) words
-    where t <> ''
-    order by char_length(t) desc
-  loop
-    if char_length(w) = 1 then
-      -- 한 글자 이름(예: 앤)은 다른 낱말 속 글자까지 가리지 않게, 앞뒤에 글자가 붙지 않은 것만 가린다.
-      v_body := regexp_replace(v_body, '(^|[^가-힣A-Za-z])' || w || '(?=[^가-힣A-Za-z]|$)', '\1○○', 'g');
-    else
-      v_body := replace(v_body, w, '○○');
-    end if;
-  end loop;
-  return v_body;
-end;
-$$;
+-- 금주의 질문 답 문제는 검토한 답만 낸다(진이 정함 2026-12-15).
+-- 지난 답은 처음엔 퀴즈에 들어가지 않는다. 진이 관리를 맡기면 Claude가 검토 전 답을 꺼내
+-- 이름을 가린 글(src/lib/quiz.js maskName의 자동 가리기 + 눈으로 고침)을 quiz_body에 넣고 quiz_checked_at을 찍는다.
+-- 검토한 뒤 답을 고치면(updated_at이 더 늦으면) 다시 검토할 때까지 빠진다.
+alter table public.weekly_answers add column if not exists quiz_body text;
+alter table public.weekly_answers add column if not exists quiz_checked_at timestamptz;
 
--- 금주의 질문 답 문제: 지난 주들의 답(이번 주 답은 빼고). 누구 답인지는 보내지 않는다.
+-- 예전 함수(창고가 이름을 가리던 것)는 지운다.
+drop function if exists public.quiz_answer_questions(jsonb, text[]);
+drop function if exists public.quiz_answer_questions();
+drop function if exists private.mask_character_name(text, text[], text[]);
+drop function if exists private.mask_character_name(text, text);
+
+-- 금주의 질문 답 문제: 지난 주들의 검토한 답(이번 주 답은 빼고). 누구 답인지는 보내지 않는다.
 create or replace function public.quiz_answer_questions()
 returns table (id uuid, question_body text, body text)
 language sql stable security definer set search_path = public
 as $$
-  select a.id, r.question_body, private.mask_character_name(a.body, c.name)
+  select a.id, r.question_body, a.quiz_body
   from public.weekly_answers a
   join public.weekly_rounds r on r.week_start = a.week_start
-  left join public.characters c on c.slug = a.character_slug
-  where a.week_start < public.current_week_start();
+  where a.week_start < public.current_week_start()
+    and a.quiz_checked_at is not null
+    and a.quiz_checked_at >= a.updated_at
+    and coalesce(trim(a.quiz_body), '') <> '';
 $$;
 
 -- 금주의 질문 답 문제 채점: 고른 인물(p_guess_slug, 못 고르면 null)이 맞는지와 정답 인물, 가리지 않은 답을 돌려준다.
@@ -89,7 +75,6 @@ begin
 end;
 $$;
 
-revoke all on function private.mask_character_name(text, text) from public;
 revoke all on function public.quiz_answer_questions() from public;
 revoke all on function public.check_quiz_answer(uuid, text) from public;
 revoke all on function public.save_quiz_result(text, integer, integer) from public;

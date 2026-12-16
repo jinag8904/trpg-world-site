@@ -10,7 +10,7 @@ import settings from '../data/settings.json'
 // 금주의 질문 답 주제는 질문이 많이 모일 때까지 가려 둔다(진, 2026-12-10). 다시 열려면 아래 줄의 주석을 푼다.
 // 목록·종합 퀴즈 모두 이 목록에 있는 주제만 쓴다.
 export const TOPICS = [
-  // { id: 'answer', label: '금주의 질문 답으로 맞히기', desc: '지난 금주의 질문에 단 답을 보고 누구의 답인지 맞힙니다.' },
+  { id: 'answer', label: '금주의 질문 답으로 맞히기', desc: '지난 금주의 질문에 단 답을 보고 누구의 답인지 맞힙니다.' },
   { id: 'quote', label: '대사로 맞히기', desc: '프로필의 대사를 보고 누구의 대사인지 맞힙니다.' },
   { id: 'profile', label: '인적사항으로 맞히기', desc: '인적사항 몇 줄을 보고 누구인지 맞힙니다.' },
   { id: 'belief', label: '사상/신념으로 맞히기', desc: '사상/신념 한 줄을 보고 누구인지 맞힙니다.' },
@@ -38,12 +38,18 @@ export const fieldLabel = (key) => key.replace(/\s*\([^)]*\)/g, '').trim()
 // 띄어쓰기·마침표·가운뎃점을 빼고 소문자로 맞춘다.
 const norm = (s) => String(s || '').replace(/[\s.·・]/g, '').toLowerCase()
 
-// 성+이름으로 나뉘는 인물(진이 설정 파일에 적음). 붙여 쓴 한글 이름(예: 한동우)이면 첫 글자를 뺀 이름(동우)도 이름 낱말로 친다.
+// 성+이름으로 나뉘는 인물(진이 설정 파일에 적음). 붙여 쓴 한글 이름(예: 한동우, 이원)이면 첫 글자를 뺀 이름(동우, 원)도 이름 낱말로 친다.
 const SURNAME_NAMES = new Set(Array.isArray(settings.quizSurnameNames) ? settings.quizSurnameNames : [])
-const givenNameOf = (name) => {
+const isSurnameName = (name) => {
   const n = String(name || '').trim()
-  return SURNAME_NAMES.has(n) && /^[가-힣]{3,}$/.test(n) ? n.slice(1) : ''
+  return SURNAME_NAMES.has(n) && /^[가-힣]{2,}$/.test(n)
 }
+const givenNameOf = (name) => (isSurnameName(name) ? String(name).trim().slice(1) : '')
+// 성(첫 글자). 정답으로는 치지 않고, 문제 글에서 가리기만 한다("성은 백," "구 설수").
+const surnameOf = (name) => (isSurnameName(name) ? String(name).trim().slice(0, 1) : '')
+// 한 글자 이름 뒤에 붙어도 가리는 조사("성은 이고", "이름이 원입니다"). 긴 것부터 맞춘다.
+export const MASK_PARTICLES = (Array.isArray(settings.quizMaskParticles) ? settings.quizMaskParticles : [])
+  .map((x) => String(x || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length)
 // 이름 낱말: 띄어쓰기로 나눈 낱말 + 성을 뺀 이름
 const nameWordsOf = (name) => [...String(name || '').split(/\s+/), givenNameOf(name)].filter(Boolean)
 
@@ -77,15 +83,31 @@ export function buildNameIndex(characters, shortNameOf) {
 // 입력한 이름 → 인물 slug (못 찾으면 null)
 export const guessSlug = (index, input) => index.get(norm(input)) || null
 
-// 글 속 그 인물의 이름(전체 이름·이름 낱말·약칭·원어 이름)을 ○○로 가린다. 긴 것부터 바꾼다.
+// 이름 칸에 없어 자동으로는 못 가리는 별명 등, 인물마다 더 가릴 말(검토 때 찾아 settings.json quizExtraMaskWords에 적는다. 예: 사메하라 이토 → 사메)
+const EXTRA_MASK_WORDS = settings.quizExtraMaskWords && typeof settings.quizExtraMaskWords === 'object' ? settings.quizExtraMaskWords : {}
+const extraMaskWordsOf = (slug) => (Array.isArray(EXTRA_MASK_WORDS[slug]) ? EXTRA_MASK_WORDS[slug] : [])
+// 이름 낱말이지만 가리지 않고 남길 말(진이 정함. settings.json quizKeepWords).
+// 예: 이즈미 마이야 → 이즈미. 대사·신념·버릇의 "이즈미"는 다른 인물인 검성 이즈미다.
+const KEEP_WORDS = settings.quizKeepWords && typeof settings.quizKeepWords === 'object' ? settings.quizKeepWords : {}
+const keepWordsOf = (slug) => new Set(Array.isArray(KEEP_WORDS[slug]) ? KEEP_WORDS[slug] : [])
+
+// 문제 글에서 가릴 그 인물의 이름들: 전체 이름·이름 낱말·약칭·원어 이름, 성+이름 인물은 성도. 긴 것부터.
+// 금주의 질문 답 문제는 Claude가 검토할 때 이 가리기를 먼저 돌리고 눈으로 고쳐 창고에 넣는다(supabase/quiz.sql quiz_body).
+export function maskWordsOf(character, shortNameOf) {
+  const names = new Set([character.name, ...nameWordsOf(character.name), surnameOf(character.name), shortNameOf(character), character.nativeName, ...extraMaskWordsOf(character.slug)])
+  const keep = keepWordsOf(character.slug)
+  return [...names].map((n) => String(n || '').trim()).filter((n) => n && !keep.has(n)).sort((a, b) => b.length - a.length)
+}
+
+// 글 속 그 인물의 이름을 ○○로 가린다. 긴 것부터 바꾼다.
 export function maskName(text, character, shortNameOf) {
   if (!text || !character) return text || ''
-  const names = new Set([character.name, ...nameWordsOf(character.name), shortNameOf(character), character.nativeName])
-  const list = [...names].map((n) => String(n || '').trim()).filter(Boolean).sort((a, b) => b.length - a.length)
+  const particles = MASK_PARTICLES.map(escapeRe).join('|')
   let out = text
-  for (const n of list) {
-    // 한 글자 이름(예: 본, 앤)은 다른 낱말 속 글자(본인)까지 가리지 않게, 앞뒤에 글자가 붙지 않은 것만 가린다.
-    const re = n.length === 1 ? new RegExp(`(^|[^가-힣A-Za-z])${escapeRe(n)}(?=[^가-힣A-Za-z]|$)`, 'gi') : new RegExp(escapeRe(n), 'gi')
+  for (const n of maskWordsOf(character, shortNameOf)) {
+    // 한 글자 이름(예: 본, 앤, 성 '백')은 다른 낱말 속 글자(본인)까지 가리지 않게, 앞에 글자가 붙지 않고
+    // 뒤가 끝·글자 아닌 것이거나 조사 하나만 붙은 것만 가린다.
+    const re = n.length === 1 ? new RegExp(`(^|[^가-힣A-Za-z])${escapeRe(n)}(?=(?:${particles})?(?:[^가-힣A-Za-z]|$))`, 'gi') : new RegExp(escapeRe(n), 'gi')
     out = n.length === 1 ? out.replace(re, '$1○○') : out.replace(re, '○○')
   }
   return out
@@ -102,6 +124,7 @@ export function quoteQuestions(characters, shortNameOf) {
     .map((c) => ({ key: `quote-${c.slug}`, type: 'quote', slug: c.slug, text: maskName(c.quote, c, shortNameOf), reveal: c.quote }))
 }
 
+// 인적사항 글은 가리지 않는다(진이 정함 2026-12-15: 이즈미 마이야의 버릇 "이즈미와 관련된 추억"은 그대로 둔다).
 export function profileQuestions(characters, values) {
   const out = []
   for (const c of characters) {
@@ -138,7 +161,7 @@ export function songQuestions(characters) {
     })
 }
 
-// 창고에서 꺼낸 지난 금주의 질문 답 → 문제
+// 창고에서 꺼낸 지난 금주의 질문 답(검토해서 이름을 가린 글) → 문제
 export const answerQuestions = (rows) =>
   (rows || []).map((r) => ({ key: `answer-${r.id}`, type: 'answer', answerId: r.id, question: r.question_body, text: r.body }))
 

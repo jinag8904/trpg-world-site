@@ -10,7 +10,7 @@ import { EditDot } from '../components/CharacterEditor.jsx'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import { EVENT_FIELDS, fieldLabel, useEventEdits, editedEvent, splitValue, splitMissions } from '../lib/eventEdits.js'
-import { ORDER_TITLE, HISTORY_TITLE, parseOrder, parseLinks } from '../lib/siteEvents.js'
+import { ORDER_TITLE, HISTORY_TITLE, parseOrder, parseLinks, isHistoryEvent } from '../lib/siteEvents.js'
 
 const FILE = 'timeline.md'
 const stripLinks = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -98,7 +98,7 @@ export default function EventsPage() {
           number={step?.n}
           title={selected}
           note={step?.note}
-          history={isHistory.has(selected)}
+          history={isHistoryEvent(world.events.find((e) => e.title === selected))}
           edits={edits}
           onClose={() => setSelected(null)}
         />

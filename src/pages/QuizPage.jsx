@@ -7,6 +7,7 @@ import { topicOf, useQuizPools, buildNameIndex, guessSlug, shuffle, QUIZ_COUNTS,
 import { sizeOf, submitRanking, savedNickname, rememberNickname, NICKNAME_MAX_LENGTH } from '../lib/quizSocial.js'
 import QuizRanking from '../components/QuizRanking.jsx'
 import QuizComments from '../components/QuizComments.jsx'
+import settings from '../data/settings.json'
 
 // 퀴즈 한 주제: 시작(문제 수 고르기·순위표·댓글) → 풀기(이름 입력·넘기기 → 정답 보기 → 다음) → 결과(맞힌 수·상위 %·순위에 올리기).
 // 타이머·힌트는 없다(진이 정함). 한 번 입력한 답으로 바로 채점한다.
@@ -90,7 +91,7 @@ function StartPanel({ topic, total, onStart }) {
         ))}
         <button type="button" className="button primary" onClick={() => onStart(null)}>전부 ({total}개)</button>
       </div>
-      <QuizRanking topic={topic.id} sizes={[...counts.map((n) => ({ id: sizeOf(n), label: n + '문제' })), { id: 'all', label: '전부' }]} />
+      <QuizRanking topic={topic.id} sizes={[...counts.map((n) => ({ id: sizeOf(n), label: n + '문제' })), ...(allRankingOn(topic.id) ? [{ id: 'all', label: '전부' }] : [])]} />
       <QuizComments topic={topic.id} />
     </div>
   )
@@ -407,6 +408,10 @@ function Result({ topic, done, onRetry }) {
   )
 }
 
+// '전부' 순위표를 닫은 주제(settings.json quizNoAllRankingTopics). 문제 수가 계속 늘어서, 일찍 푼 사람이 불리해지기 때문이다.
+const NO_ALL_RANKING = new Set(Array.isArray(settings.quizNoAllRankingTopics) ? settings.quizNoAllRankingTopics : [])
+const allRankingOn = (topicId) => !NO_ALL_RANKING.has(topicId)
+
 // 결과 화면: 닉네임을 적어 순위에 올린다. 올리면 지금 순위, 이전 기록이 더 좋으면 알림.
 function RankingSubmit({ topic, done }) {
   const [nickname, setNickname] = useState(savedNickname)
@@ -423,6 +428,9 @@ function RankingSubmit({ topic, done }) {
     }
     rememberNickname(nick)
     setState(result)
+  }
+  if (done.size === 'all' && !allRankingOn(topic.id)) {
+    return <p className="quiz-comment-note">이 주제는 문제 수가 계속 늘어서, 전부 풀기는 순위에 올리지 않아요.</p>
   }
   if (state && typeof state === 'object') {
     return (

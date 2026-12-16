@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import world, { colorForAffiliation, factionMembers, imageSrc, centerOnFace } from '../lib/world.js'
 import settings from '../data/settings.json'
@@ -29,6 +29,23 @@ function isLight(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
 }
 
+// 배포 뒤에 사이트에서 넣은 곡은 videoTitles.json에 제목이 없다. 이 화면을 열 때 유튜브에서 바로 받아 둔다.
+const liveTitles = new Map() // videoId → 영상 제목
+const requested = new Set()
+async function fetchVideoTitle(id) {
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`)
+    if (!res.ok) {
+      console.warn(`[Playlist] 영상 제목을 받지 못했어요 (${id}): ${res.status}`)
+      return ''
+    }
+    return (await res.json())?.title || ''
+  } catch (err) {
+    console.warn(`[Playlist] 영상 제목을 받지 못했어요 (${id}):`, err)
+    return ''
+  }
+}
+
 // 인물 하나의 곡들 → 플레이리스트 줄들
 function tracksOf(c) {
   const songs = c.themeSongs || []
@@ -46,7 +63,7 @@ function tracksOf(c) {
       hero,
       heroInk,
       character: c,
-      label: song.videoTitle || videoTitles[song.videoId] || song.title || (songs.length > 1 ? `테마${index + 1}` : '테마곡'),
+      label: song.videoTitle || videoTitles[song.videoId] || liveTitles.get(song.videoId) || song.title || (songs.length > 1 ? `테마${index + 1}` : '테마곡'),
     }))
 }
 
@@ -62,6 +79,23 @@ const shuffled = (list) => {
 export default function PlaylistPage() {
   const characters = useEditedCharacters()
   const { current, queue, repeat, volume, playQueue, stop, setRepeat, setVolume } = useThemeSong()
+  const [titleTick, setTitleTick] = useState(0) // 영상 제목을 새로 받으면 목록을 다시 만든다
+
+  useEffect(() => {
+    const missing = [...new Set(characters.flatMap((c) => (c.themeSongs || []).filter((x) => !x.videoTitle).map((x) => x.videoId)))]
+      .filter((id) => id && !videoTitles[id] && !requested.has(id))
+    if (!missing.length) return
+    let alive = true
+    for (const id of missing) {
+      requested.add(id)
+      fetchVideoTitle(id).then((title) => {
+        if (!title) return
+        liveTitles.set(id, title)
+        if (alive) setTitleTick((n) => n + 1)
+      })
+    }
+    return () => { alive = false }
+  }, [characters])
 
   const groups = useMemo(() => {
     const bySlug = Object.fromEntries(characters.map((c) => [c.slug, c]))
@@ -77,7 +111,8 @@ export default function PlaylistPage() {
       tracks: g.slugs.map((s) => bySlug[s]).filter(Boolean).flatMap(tracksOf),
     }))
     return [all, ...factionGroups, ...crowdGroups].filter((g) => g.tracks.length > 0)
-  }, [characters])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- titleTick: 새로 받은 영상 제목(liveTitles)을 넣으려고 다시 만든다
+  }, [characters, titleTick])
 
   const [groupId, setGroupId] = useState('all')
   const group = groups.find((g) => g.id === groupId) || groups[0]

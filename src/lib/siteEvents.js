@@ -44,6 +44,14 @@ export const orderSection = () => world.events.find((e) => ORDER_TITLE(e.title))
 export const historySection = () => world.events.find((e) => HISTORY_TITLE(e.title))
 export const currentOrder = () => parseOrder(orderSection()?.markdown).steps.map((s) => s.title)
 export const currentHistory = () => parseLinks(historySection()?.markdown)
+// 순서 밖의 사건: 연표에도 세계 역사에도 없는 사건 (2026-12-16)
+export const currentOthers = () => {
+  const inList = new Set([...currentOrder(), ...currentHistory()])
+  return world.events.map((e) => e.title).filter((t) => !ORDER_TITLE(t) && !HISTORY_TITLE(t) && !inList.has(t))
+}
+// 사건 글 모양: 세계 역사(자유 글)인가. 어느 목록에 있는지가 아니라 글 모양으로 가른다(세계 역사 사건도 연표에 넣을 수 있어서, 2026-12-16).
+// 파일 사건은 '- 출처:' 줄이 없으면 자유 글, 사이트에서 만든 사건은 만들 때 고른 종류.
+export const isHistoryEvent = (e) => (e?.siteCreated ? e.kind === 'history' : !/^- 출처:/m.test(e?.markdown || ''))
 
 // 정리 전 목록 (관리 화면·정리용)
 // 사이트에서 만든 사건: [{ title, kind, nickname, createdAt }]
@@ -94,7 +102,7 @@ export async function loadSiteEvents() {
       }
       siteCreatedEvents.push({ title: row.title, kind: row.kind, nickname: row.nickname, createdAt: row.created_at })
       if (have.has(row.title)) continue
-      world.events.push({ title: row.title, markdown: '', siteCreated: true })
+      world.events.push({ title: row.title, markdown: '', siteCreated: true, kind: row.kind })
       have.add(row.title)
     }
   }
@@ -123,7 +131,7 @@ export async function loadSiteEvents() {
       const e = world.events[i]
       const row = gone.get(e.title)
       if (!row || ORDER_TITLE(e.title) || HISTORY_TITLE(e.title)) continue
-      removedEvents.push({ title: e.title, kind: history.includes(e.title) ? 'history' : 'session', nickname: row.nickname, removedAt: row.removed_at, siteCreated: Boolean(e.siteCreated) })
+      removedEvents.push({ title: e.title, kind: isHistoryEvent(e) ? 'history' : 'session', nickname: row.nickname, removedAt: row.removed_at, siteCreated: Boolean(e.siteCreated) })
       world.events.splice(i, 1)
     }
     removedEvents.sort((a, b) => String(b.removedAt).localeCompare(String(a.removedAt)))

@@ -157,6 +157,14 @@ export default function EventEditor({ title, values, nameOf, onCancel, onSaved }
     setNpc('')
   }
   const removeCast = (i) => set({ cast: form.cast.filter((_, j) => j !== i) })
+  // 관련 인물 순서 바꾸기: 한 칸 앞(-1)·뒤(+1)로. 사명 칸도 이 순서를 따른다.
+  const moveCast = (i, d) => {
+    const j = i + d
+    if (j < 0 || j >= form.cast.length) return
+    const cast = [...form.cast]
+    ;[cast[i], cast[j]] = [cast[j], cast[i]]
+    set({ cast })
+  }
   const isShinobigami = /시노비가미/.test(form['출처']) || form.cycles.length > 0
   const missionLabel = fieldLabel('사명', form['출처'])
 
@@ -214,6 +222,8 @@ export default function EventEditor({ title, values, nameOf, onCancel, onSaved }
                 <li key={`${p.slug || p.name}`}>
                   <span className={p.slug ? 'ev-chip' : 'ev-chip plain'}>
                     {p.name}
+                    <button type="button" className="ev-chip-move" aria-label={`${p.name} 앞으로`} onClick={() => moveCast(i, -1)} disabled={i === 0}>←</button>
+                    <button type="button" className="ev-chip-move" aria-label={`${p.name} 뒤로`} onClick={() => moveCast(i, 1)} disabled={i === form.cast.length - 1}>→</button>
                     <button type="button" className="ev-chip-x" aria-label={`${p.name} 빼기`} onClick={() => removeCast(i)}>✕</button>
                   </span>
                 </li>
