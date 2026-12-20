@@ -99,7 +99,7 @@
   "themeSongMinWidth": 200,
   "themeSongPageWidth": 320,
   "themeSongMiniWidth": 260,
-  "homeQuizTopic": "mixed",
+  "homeQuizTopics": ["answer", "quote", "profile", "belief", "theme_song", "mixed"],
   "homeQuizSize": 10,
   "homeQuizTop": 3,
   "homeCharacterCount": 12,
@@ -159,5 +159,7 @@
     "맥패든 탐정 학원": "맥패든-탐정-학원.png",
     "슈라우드": "슈라우드.png",
     "엔마스지": "엔마스지.png"
-  }
+  },
+  "notificationListMax": 10,
+  "notificationKeepDays": 7
 }

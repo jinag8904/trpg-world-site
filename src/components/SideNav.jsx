@@ -2,6 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import world from '../lib/world.js'
 import { HOME, MENUS, menuById, isNew, isActive } from '../lib/navMenus.js'
 import { SearchIcon } from './SiteSearch.jsx'
+import NotificationBell from './NotificationBell.jsx'
 
 // 메뉴 그림 하나 (src/lib/navMenus.js의 icon 선 그림)
 export function MenuIcon({ d, size = 20 }) {
@@ -45,11 +46,14 @@ export default function SideNav({ tabs, account, themeButton, onClose, onSearch 
           <SideToggleIcon />
         </button>
       </div>
-      <button type="button" className="side-search" onClick={onSearch}>
-        <SearchIcon size={16} />
-        <span>찾기</span>
-        <kbd>Ctrl K</kbd>
-      </button>
+      <div className="side-tools">
+        <button type="button" className="side-search" onClick={onSearch}>
+          <SearchIcon size={16} />
+          <span>찾기</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <NotificationBell />
+      </div>
       <nav className="side-group">{top.map(item)}</nav>
       <p className="side-cap">더보기</p>
       <nav className="side-group">{rest.map(item)}</nav>

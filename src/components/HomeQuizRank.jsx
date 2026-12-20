@@ -4,15 +4,21 @@ import { loadRanking, sizeOf } from '../lib/quizSocial.js'
 import { topicOf } from '../lib/quiz.js'
 import settings from '../data/settings.json'
 
-// 홈(넓은 화면)의 퀴즈 순위 상위 몇 명. 주제·문제 수·사람 수는 src/data/settings.json에서 읽는다.
-const TOPIC = settings.homeQuizTopic || 'mixed'
+// 홈(넓은 화면)의 퀴즈 순위 상위 몇 명. 홈을 열 때마다 분야 하나를 무작위로 고른다(12-20).
+// 고를 분야·문제 수·사람 수는 src/data/settings.json에서 읽는다.
+const TOPICS = (Array.isArray(settings.homeQuizTopics) ? settings.homeQuizTopics : []).filter((id) => {
+  if (topicOf(id)) return true
+  console.warn('[홈 퀴즈 순위] 없는 분야', id)
+  return false
+})
+if (TOPICS.length === 0) TOPICS.push('mixed')
 const SIZE = Number(settings.homeQuizSize) > 0 ? Number(settings.homeQuizSize) : 10
 const TOP = Number(settings.homeQuizTop) > 0 ? Number(settings.homeQuizTop) : 3
 
 export default function HomeQuizRank() {
   const [rows, setRows] = useState(null)
+  const [TOPIC] = useState(() => TOPICS[Math.floor(Math.random() * TOPICS.length)])
   const topic = topicOf(TOPIC)
-  if (!topic) console.warn('[홈 퀴즈 순위] 없는 주제', TOPIC)
 
   useEffect(() => {
     let alive = true
@@ -20,7 +26,7 @@ export default function HomeQuizRank() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [TOPIC])
 
   return (
     <section className="home-card home-rank" aria-label="퀴즈 순위">

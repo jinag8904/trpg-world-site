@@ -7,6 +7,7 @@ import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import Notice from '../components/Notice.jsx'
 import CharacterCard from '../components/CharacterCard.jsx'
+import NotifySettings from '../components/NotifySettings.jsx'
 
 export default function AccountPage() {
   const { ready, session, member, isAdmin } = useAuth()
@@ -137,7 +138,12 @@ function Profile({ isAdmin }) {
   const [editing, setEditing] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
-  const [tab, setTab] = useState('chars')
+  // ?tab=notify로 오면 알림 설정 탭을 연다(알림 목록의 '설정' 단추)
+  const location = useLocation()
+  const [tab, setTab] = useState(() => (new URLSearchParams(location.search).get('tab') === 'notify' ? 'notify' : 'chars'))
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('tab') === 'notify') setTab('notify')
+  }, [location.search, location.key])
   const [postCount, setPostCount] = useState(null)
   const mine = world.characters.filter((c) => c.creatorName === member.creator_name)
 
@@ -159,6 +165,7 @@ function Profile({ isAdmin }) {
   const tabs = [
     { id: 'chars', label: '내 캐릭터', count: mine.length },
     { id: 'posts', label: '내가 쓴 글', count: postCount },
+    { id: 'notify', label: '알림 설정' },
   ]
 
   return (
@@ -215,6 +222,11 @@ function Profile({ isAdmin }) {
       <div role="tabpanel" hidden={tab !== 'posts'}>
         <MyPosts onCount={setPostCount} />
       </div>
+      {tab === 'notify' && (
+        <div role="tabpanel">
+          <NotifySettings isAdmin={isAdmin} />
+        </div>
+      )}
     </div>
   )
 }

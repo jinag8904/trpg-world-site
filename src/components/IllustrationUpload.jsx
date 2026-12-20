@@ -198,7 +198,7 @@ function uploadError(err) {
   return e
 }
 
-// uploaderRef: 편집 창이 저장할 때 부르는 { pending(), upload() }를 여기에 둔다.
+// uploaderRef: 편집 창이 저장할 때 부르는 { pending(), upload() }를 여기에 둔다. canvas()는 저장 전 새 그림(테마색 스포이드가 씀).
 // 그림을 바꿨으면(새 그림·지우기·자르기·그림자) 저장할 때 upload()가 올리고 새 칸 글을 돌려준다. 얼굴 틀만 바꾸면 칸 글만 바로 바꾼다.
 export default function IllustrationUpload({ slug, value, onChange, uploaderRef }) {
   const { file, face } = parseIllustration(value)
@@ -430,7 +430,7 @@ export default function IllustrationUpload({ slug, value, onChange, uploaderRef 
 
   // 편집 창의 저장 버튼이 부를 수 있게 둔다.
   useEffect(() => {
-    if (uploaderRef) uploaderRef.current = { pending: () => dirty, upload }
+    if (uploaderRef) uploaderRef.current = { pending: () => dirty, upload, canvas: () => (dirty ? workRef.current?.canvas : null) }
   })
 
   async function pick(e) {

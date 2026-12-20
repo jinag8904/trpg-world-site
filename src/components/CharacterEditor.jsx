@@ -3,9 +3,11 @@ import { supabase, friendlyError } from '../lib/supabase.js'
 import world from '../lib/world.js'
 import CharacterPicker from './CharacterPicker.jsx'
 import IllustrationUpload from './IllustrationUpload.jsx'
+import ArtColorPicker from './ArtColorPicker.jsx'
+import { imageSrc } from '../lib/world.js'
 import { groupList, schoolList, defaultGroupKey, defaultSchoolKey, defaultSubKey, parseListValue, writeListValue } from '../lib/characterGroups.js'
 import { splitBackgrounds, joinBackgrounds } from '../lib/backgrounds.js'
-import { EDITABLE_KEYS, EDITABLE_SECTIONS, LIST_KEY, UNSET_WHEN_EMPTY, LINE_COLORS, LINE_MEANINGS, parseRelations, writeRelations, parseOthers, writeOthers, useCharacterEdits } from '../lib/characterEdits.jsx'
+import { EDITABLE_KEYS, EDITABLE_SECTIONS, LIST_KEY, UNSET_WHEN_EMPTY, LINE_COLORS, LINE_MEANINGS, parseRelations, writeRelations, parseOthers, writeOthers, useCharacterEdits, parseIllustration, isUploadedArt } from '../lib/characterEdits.jsx'
 
 // 한 줄짜리 칸 (긴 칸은 아래 글 상자로, 관계는 맨 아래 입력 줄로 따로 보여 준다)
 const LINE_KEYS = EDITABLE_KEYS.filter((k) => !EDITABLE_SECTIONS.includes(k) && k !== '관계' && k !== LIST_KEY)
@@ -308,10 +310,28 @@ function ListGroupField({ ed, dotKeys }) {
   )
 }
 
+// 스포이드 그림
+function DropperIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14.5 4.5l5 5" />
+      <path d="M17 2.5a2.1 2.1 0 0 1 3 3L17.5 8 16 6.5z" />
+      <path d="M15.5 7.5L6 17l-1 3 3-1 9.5-9.5" />
+    </svg>
+  )
+}
+
 // 페이지 맨 위: 한 줄짜리 13칸 + 테마곡 + 일러스트 + 수정 기록
 export function EditTopFields({ ed, dotKeys, history }) {
   const { form, setField, busy, songs, setSong, moveSong, addSong, removeSong } = ed
   const songDrag = useRowDrag((list, id, to) => moveSong(id, to), songs)
+  // 테마색 스포이드: 지금 일러스트(올린 그림은 그 주소, 세계관 폴더 그림은 images/)나 저장 전 새 그림에서 찍는다
+  const [colorPick, setColorPick] = useState(null)
+  const artFile = parseIllustration(form['일러스트']).file
+  const artSrc = !artFile ? null : isUploadedArt(artFile) ? artFile : /^https?:/i.test(artFile) ? null : imageSrc(`images/${encodeURIComponent(artFile)}`)
+  const openColorPick = () => setColorPick({ source: ed.artRef?.current?.canvas?.() || null })
+  const hexOk = (v) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim())
+  const fullHex = (v) => { const t = v.trim(); return t.length === 4 ? '#' + [...t.slice(1)].map((x) => x + x).join('') : t }
   return (
     <section className="char-editor" aria-label="한 줄짜리 칸 편집">
       <div className="char-editor-grid">
@@ -323,8 +343,11 @@ export function EditTopFields({ ed, dotKeys, history }) {
               {dotKeys.has(k) && <EditDot />}
             </span>
             <span className="char-editor-input">
-              {k === '테마색' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(form[k].trim()) && (
-                <span className="char-editor-swatch" style={{ background: form[k].trim() }} aria-hidden="true" />
+              {k === '테마색' && (
+                // 색 네모를 누르면 색 고르기 판이 열린다
+                <span className="char-editor-swatch is-picker" style={{ background: hexOk(form[k]) ? form[k].trim() : 'transparent' }} title="색 고르기 판">
+                  <input type="color" value={hexOk(form[k]) ? fullHex(form[k]).toLowerCase() : '#7b4fd6'} onChange={(e) => setField(k, e.target.value.toUpperCase())} aria-label="테마색 고르기 판" />
+                </span>
               )}
               {k === '한 줄 소개' ? (
                 // 한 줄 소개는 Enter로 줄을 바꿀 수 있다. 파일에는 한 줄로 두고 줄바꿈 자리를 <br>로 적는다.
@@ -332,12 +355,18 @@ export function EditTopFields({ ed, dotKeys, history }) {
               ) : (
                 <input id={`edit-${k}`} type="text" maxLength={300} value={form[k]} placeholder={HINT[k] || '미정'} onChange={(e) => setField(k, e.target.value)} />
               )}
+              {k === '테마색' && (artSrc || ed.artRef?.current?.pending?.()) && (
+                <button type="button" className="char-editor-dropper" onClick={(e) => { e.preventDefault(); openColorPick() }} title="그림에서 색 고르기" aria-label="그림에서 테마색 고르기">
+                  <DropperIcon />
+                </button>
+              )}
             </span>
           </label>
           {k === '직업/소속' && <ListGroupField ed={ed} dotKeys={dotKeys} />}
           </Fragment>
         ))}
       </div>
+      <ArtColorPicker open={Boolean(colorPick)} src={artSrc} source={colorPick?.source} onPick={(hex) => setField('테마색', hex)} onClose={() => setColorPick(null)} />
 
       <div className="song-editor" role="group" aria-label="테마곡" data-drag-box>
         <span className="song-editor-label">
