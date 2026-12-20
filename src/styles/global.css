@@ -2816,7 +2816,7 @@ span.school-hex-node { cursor: default; }
 .school-hex-node .school-logo { position: absolute; inset: 0; color: color-mix(in srgb, var(--f-stroke) 55%, var(--bg)); transition: color 0.2s ease, filter 0.2s ease; }
 .school-hex-node:hover .school-logo { color: color-mix(in srgb, var(--f-stroke) 80%, var(--bg)); }
 .school-hex-node.active .school-logo { color: var(--f-stroke); filter: drop-shadow(0 0 1.2cqw color-mix(in srgb, var(--f-stroke) 45%, transparent)); }
-.school-sub-name .school-logo { width: 1.25em; height: 1.25em; margin-right: 7px; vertical-align: -0.22em; color: var(--f-stroke, var(--muted)); }
+.school-sub-name .school-logo { width: 1.25em; height: 1.25em; margin-right: 7px; vertical-align: -0.22em; color: var(--fg); }
 .school-page-title { display: flex; align-items: center; gap: 14px; }
 .school-page-title .school-logo { width: 1.15em; height: 1.15em; color: var(--f-stroke, var(--accent)); }
 /* 프로필 그림 뒤: 닌자는 마름모 대신 유파 심볼을 테마색으로 (12-20) */

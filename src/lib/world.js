@@ -70,7 +70,8 @@ const colorKeys = Object.keys(world.factionColors || {}).map((label) => ({
 export function colorForAffiliation(text) {
   if (!text) return null
   const hit = colorKeys
-    .filter((c) => text.includes(c.key))
+    // 짧은 세력 이름('도사', '테러리스트')은 상자 이름('도사 학교', '테러리스트들')의 앞부분이어도 찾는다.
+    .filter((c) => text.includes(c.key) || (text.length >= 2 && c.key.startsWith(text)))
     .sort((a, b) => b.key.length - a.key.length)[0]
   return hit || null
 }

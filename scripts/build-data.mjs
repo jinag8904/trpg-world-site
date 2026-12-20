@@ -453,6 +453,8 @@ const factionColors = {}
 for (const { code } of relationMaps) {
   const labels = {}
   for (const m of code.matchAll(/subgraph\s+(\S+?)\[([^\]]+)\]/g)) labels[m[1]] = m[2]
+  // 묶음 상자가 아닌 세력 칸(예: '테러[테러리스트들]')에 style이 있으면 그 색도 쓴다.
+  for (const m of code.matchAll(/^\s*([^\s\[(]+)\[([^\]]+)\]\s*$/gm)) labels[m[1]] ??= m[2]
   for (const m of code.matchAll(/style\s+(\S+)\s+fill:(#[0-9A-Fa-f]{6}),stroke:(#[0-9A-Fa-f]{6}),color:(#[0-9A-Fa-f]{6})/g)) {
     const label = labels[m[1]]
     if (!label) continue
@@ -544,6 +546,18 @@ if (!factionMapCode) console.warn('[build-data] 세력 관계표에서 관계도
 const factionGraph = factionMapCode ? parseRelationMap(factionMapCode.trim()) : null
 // 세력 관계도의 칸은 사람이 아니라 세력이다. 사이트가 세력 색 상자로 그린다.
 for (const n of factionGraph?.nodes || []) n.shape = 'faction'
+
+// 인물 관계도에 상자가 없는 세력(예: 하구레모노)은 세력 관계도(_overview.md)의 'id[이름]'·'style id …' 줄에서 색을 가져온다.
+if (factionMapCode) {
+  const labels = {}
+  for (const m of factionMapCode.matchAll(/^\s*(\S+?)\[([^\]]+)\]\s*$/gm)) labels[m[1]] = m[2]
+  const have = new Set(Object.keys(factionColors).map((l) => l.split(' · ')[0].trim()))
+  for (const m of factionMapCode.matchAll(/style\s+(\S+)\s+fill:(#[0-9A-Fa-f]{6}),stroke:(#[0-9A-Fa-f]{6}),color:(#[0-9A-Fa-f]{6})/g)) {
+    const label = labels[m[1]]
+    if (!label || have.has(label)) continue
+    factionColors[label] = { fill: m[2], stroke: m[3], text: m[4] }
+  }
+}
 
 // 빈칸 목록: 인물 파일에서 [미정]이 들어간 줄을 모은다. 설정 채우기 페이지의 재료.
 // "## 능력" 아래 "- [미정]"처럼 줄에 [미정]만 있으면, 무엇이 미정인지 알 수 있게 칸 제목을 붙인다.

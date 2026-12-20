@@ -289,13 +289,13 @@ function FactionPolygon({ factions }) {
       {factions.map((f, i) => {
         const c = colorForAffiliation(f.name)
         const props = {
-          className: `school-hex-node side-${points[i].side}${f === current ? ' active' : ''}`,
+          className: `school-hex-node side-${points[i].side}${f === current ? ' active' : ''}${schoolLogoUrl(f.name) ? ' has-logo' : ''}`,
           style: { left: `${points[i].x}%`, top: `${points[i].y}%`, ...(c ? { '--f-stroke': c.colors.stroke } : {}) },
           'aria-label': cardName(f).name,
           onMouseEnter: () => setHover(f.name),
           onFocus: () => setHover(f.name),
         }
-        const label = <span className="school-hex-name">{cardName(f).name}</span>
+        const label = <><SchoolLogo name={f.name} /><span className="school-hex-name">{cardName(f).name}</span></>
         return f.slug
           ? <Link key={f.name} to={`/factions/${f.slug}`} {...props}>{label}</Link>
           : <span key={f.name} tabIndex={0} {...props}>{label}</span>
@@ -334,7 +334,7 @@ function SchoolCard({ school }) {
           <ul className="school-subs">
             {main.length > 0 && (
               <li>
-                <span className="school-sub-name">본류</span>
+                <span className="school-sub-name"><SchoolLogo name={school.name} />본류</span>
                 {faces(main)}
               </li>
             )}
@@ -453,7 +453,7 @@ export function FactionDetailPage() {
     <section className="page">
       <p className="eyebrow"><Link to="/factions">← 세력</Link></p>
       <div className="char-section-head">
-        <h1 className="page-title">{world.files[file].title}</h1>
+        <h1 className="page-title school-page-title"><SchoolLogo name={world.files[file].title} />{world.files[file].title}</h1>
       </div>
       <article className="panel prose" data-thread-section="전체">
         <Markdown sourceFile={file} faces>{dropEmptyColumns(bodyOf(file))}</Markdown>
