@@ -161,5 +161,6 @@
     "엔마스지": "엔마스지.png"
   },
   "notificationListMax": 10,
-  "notificationKeepDays": 7
+  "notificationKeepDays": 7,
+  "pushPromptSnoozeDays": 1
 }

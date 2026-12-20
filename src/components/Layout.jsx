@@ -11,6 +11,7 @@ import BottomTabs from './BottomTabs.jsx'
 import MoreSheet from './MoreSheet.jsx'
 import SiteSearch, { SearchIcon } from './SiteSearch.jsx'
 import NotificationBell from './NotificationBell.jsx'
+import PushPrompt from './PushPrompt.jsx'
 
 // 틀 (2026-12-19): PC(넓은 화면)는 왼쪽 세로 메뉴, 휴대폰(좁은 화면)은 얇은 위쪽 줄 + 아래 탭 + ☰ 더보기 + 좌우 쓸어 넘기기.
 // 메뉴 목록은 src/lib/navMenus.js 한 곳에 있다. 넓고 좁은 기준(900px)은 CSS와 같다.
@@ -122,6 +123,7 @@ export default function Layout({ children }) {
         </footer>
       </div>
       {searchOpen && <SiteSearch onClose={() => setSearchOpen(false)} />}
+      <PushPrompt />
       {!wide && <BottomTabs tabs={tabs} onMore={() => setMoreOpen((v) => !v)} moreOpen={moreOpen} moreNew={moreNew} />}
       {!wide && (
         <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} tabs={tabs} setTabs={setTabs} account={account} themeButton={themeButton} />
