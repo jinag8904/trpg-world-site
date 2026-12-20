@@ -2,15 +2,15 @@ import { useState } from 'react'
 import { supabase, friendlyError } from '../lib/supabase.js'
 import { currentOrder, currentHistory, currentOthers } from '../lib/siteEvents.js'
 
-// [순서 바꾸기] (진만): 연표 화면 모양 그대로 세 줄(연표·세계 역사·순서 밖의 사건)을 보여 주고,
+// [순서 바꾸기] (진만): 연표 화면(기록 색인) 모양 그대로 세 목록(연표·세계 역사·순서 밖의 사건)을 보여 주고,
 // 사건을 끌어다 놓아 자리를 바꾸거나 다른 줄로 옮긴다(2026-12-16). 다 옮기면 [저장].
 // 사건은 늘 세 줄 중 한 곳에만 있다. 순서 밖은 따로 저장하지 않고, 연표와 세계 역사에 없는 사건이 그대로 순서 밖이 된다.
 // 저장하면 바뀐 목록만 창고에 쌓고(supabase/site_events.sql) 페이지를 새로 불러와 다시 그린다.
 // 세계 역사 사건을 연표에 넣어도 글 모양(자유 글)은 그대로다.
 const LISTS = [
   { key: '순서', label: '연표', mark: null, loose: false },
-  { key: '세계 역사', label: '세계 역사', mark: '◇', loose: true },
-  { key: '순서 밖', label: '순서 밖의 사건', mark: '◆', loose: true },
+  { key: '세계 역사', label: '세계 역사', mark: '', loose: true },
+  { key: '순서 밖', label: '순서 밖의 사건', mark: '', loose: true },
 ]
 
 export default function EventOrderEditor({ nameOf, onCancel }) {
@@ -21,12 +21,12 @@ export default function EventOrderEditor({ nameOf, onCancel }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  // 사건 위에 올렸을 때: 사건 가운데보다 왼쪽이면 그 앞, 오른쪽이면 그 뒤
+  // 사건 위에 올렸을 때: 사건 가운데보다 위면 그 앞, 아래면 그 뒤
   const overNode = (e, key, i) => {
     e.preventDefault()
     e.stopPropagation()
     const r = e.currentTarget.getBoundingClientRect()
-    const index = e.clientX < r.left + r.width / 2 ? i : i + 1
+    const index = e.clientY < r.top + r.height / 2 ? i : i + 1
     if (drop?.key !== key || drop?.index !== index) setDrop({ key, index })
   }
   // 줄의 빈 곳에 올렸을 때: 맨 끝
@@ -72,12 +72,12 @@ export default function EventOrderEditor({ nameOf, onCancel }) {
 
   return (
     <div className="ev-order-editor">
-      <p className="muted ev-order-help">사건을 끌어다 놓아 순서를 바꾸거나 다른 줄로 옮기세요.</p>
       {LISTS.map(({ key, label, mark, loose }) => (
         <section key={key}>
-          <h3 className="ev-track-label">{label}</h3>
+          {/* 연표 목록은 위에 이미 '연표' 제목이 있어 이름을 다시 달지 않는다 */}
+          {key !== '순서' && <h3 className="ev-track-label">{label}</h3>}
           <ol
-            className={`ev-track ev-drag-track${loose ? ' loose' : ''}${drop?.key === key ? ' drop-target' : ''}`}
+            className={`ev-index ev-drag-list${loose ? ' loose' : ''}${drop?.key === key ? ' drop-target' : ''}`}
             onDragOver={(e) => overList(e, key)}
             onDrop={onDrop}
           >
@@ -87,17 +87,17 @@ export default function EventOrderEditor({ nameOf, onCancel }) {
               return (
                 <li
                   key={t}
-                  className={`ev-node-wrap${t === dragging ? ' dragging' : ''}${before ? ' drop-before' : ''}${after ? ' drop-after' : ''}`}
+                  className={`ev-index-row ev-drag-row${t === dragging ? ' dragging' : ''}${before ? ' drop-before' : ''}${after ? ' drop-after' : ''}`}
                   draggable={!busy}
                   onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t); setDragging(t) }}
                   onDragEnd={finish}
                   onDragOver={(e) => overNode(e, key, i)}
                   onDrop={onDrop}
                 >
-                  <div className="ev-node">
-                    <span className="ev-node-n">{mark ?? String(i + 1).padStart(2, '0')}</span>
-                    <span className="ev-node-dot" aria-hidden="true" />
-                    <span className="ev-node-title">{nameOf(t)}</span>
+                  <div className="ev-index-button">
+                    <span className="ev-index-n">{mark ?? String(i + 1).padStart(2, '0')}</span>
+                    <span className="ev-index-text"><span className="ev-index-title">{nameOf(t)}</span></span>
+                    <span className="ev-drag-handle" aria-hidden="true">⠿</span>
                   </div>
                 </li>
               )

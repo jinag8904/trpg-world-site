@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation, shortNameOf, imageSrc, centerOnFace } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
-import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
 import { characterGroups, QuestionCard } from './QuestionsPage.jsx'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
@@ -15,6 +14,8 @@ import { completenessOf, shownLevelOf, useCompleteBadges } from '../lib/complete
 import CompleteBadge, { CompleteBadgeAdmin } from '../components/CompleteBadge.jsx'
 import BackgroundList from '../components/BackgroundList.jsx'
 import { splitBackgrounds } from '../lib/backgrounds.js'
+import { schoolKeyOf, subKeyOf } from '../lib/characterGroups.js'
+import { schoolLogoUrl } from '../lib/schoolLogos.jsx'
 
 // 편집 상태에서 탭마다 보이는 긴 칸
 const PROFILE_EDIT_KEYS = ['소속', '능력', '외면', '내면', '연관 자료']
@@ -98,6 +99,8 @@ export default function CharacterDetailPage() {
   const autoLevel = completenessOf(character, values)
   const hit = colorForAffiliation(character.affiliation)
   // 맨 위를 칠하는 색: 인물 파일의 테마색 → 소속 세력 색 → 기본 보라. 밝은 색이면 글자를 진하게 바꾼다.
+  // 닌자는 마름모 대신 유파 심볼(하위 유파가 있으면 하위 유파 것). 12-20
+  const schoolLogo = schoolLogoUrl(subKeyOf(character)) || schoolLogoUrl(schoolKeyOf(character))
   const heroColor = character.themeColor || hit?.colors.stroke || HERO_DEFAULT
   const style = {
     ...(hit ? { '--f-fill': hit.colors.fill, '--f-stroke': hit.colors.stroke, '--f-text': hit.colors.text } : {}),
@@ -124,13 +127,13 @@ export default function CharacterDetailPage() {
   const openTab = (id) => setParams(id === 'profile' ? {} : { tab: id }, { replace: true })
 
   return (
-    <ThreadProvider pageFile={file}>
+    <>
     <section className="page character" style={style}>
-      <Link to="/characters" className="char-back"><span aria-hidden="true">◀</span>목록으로</Link>
+      <Link to="/characters" className="char-back"><span aria-hidden="true">←</span>인물</Link>
       <header ref={heroRef} className={artLock ? 'char-hero is-art-locked' : 'char-hero'} style={artLock ? { '--art-h': `${artLock}px` } : undefined}>
-        {/* 그림 뒤의 큰 테마색 마름모 (장식, 사이트 로고 ◆에서 따옴) */}
+        {/* 그림 뒤의 큰 테마색 마름모 (장식, 사이트 로고 ◆에서 따옴). 닌자는 유파 심볼 */}
         <div className={character.illustration ? 'char-shape-wrap has-art' : 'char-shape-wrap'} aria-hidden="true">
-          <div className="char-shape" />
+          {schoolLogo ? <div className="char-shape is-logo" style={{ '--logo': `url("${schoolLogo}")` }} /> : <div className="char-shape" />}
         </div>
         {/* 뒤에 흐리게 까는 큰 이름 글자 (장식) */}
         <div className="char-watermark" aria-hidden="true" style={{ '--wm-units': textUnits(watermark) }}>{watermark}</div>
@@ -218,9 +221,9 @@ export default function CharacterDetailPage() {
       )}
 
       {tab === 'profile' && !editing && (
-        <div className="panel prose char-panel" role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
+        <div className="panel prose char-panel char-panel-cols" role="tabpanel" id="panel-profile" aria-labelledby="tab-profile">
           {profileSections.map((s) => (
-            <Section key={s.title} title={s.title} markdown={s.markdown} file={file} character={character} dot={dotKeys.has(s.title)} />
+            <Section key={s.title} title={s.title} markdown={s.markdown} file={file} dot={dotKeys.has(s.title)} />
           ))}
           {profileSections.length === 0 && <p className="muted">아직 적힌 프로필이 없습니다.</p>}
         </div>
@@ -237,7 +240,6 @@ export default function CharacterDetailPage() {
           <section className="char-section threaded" data-thread-section="관계">
             <div className="char-section-head">
               <h2 id="s-관계">관계{dotKeys.has('관계') && <EditDot />}</h2>
-              <SectionThread sectionTitle="관계" targetLabel={`인물 · ${character.name} · 관계`} characterSlug={character.slug} />
             </div>
             {relationCards.people.length === 0 && relationCards.others.length === 0 && <p className="muted">아직 적힌 관계가 없습니다.</p>}
             {relationCards.people.length > 0 && (
@@ -285,12 +287,12 @@ export default function CharacterDetailPage() {
                       <BackgroundList items={items} file={file} />
                     </section>
                   )}
-                  <Section title={s.title} markdown={story} file={file} character={character} dot={dotKeys.has(s.title)} />
+                  <Section title={s.title} markdown={story} file={file} dot={dotKeys.has(s.title)} />
                 </div>
               )
             })
           ) : (
-            <Section title="배경 이야기" markdown="" file={file} character={character} />
+            <Section title="배경 이야기" markdown="" file={file} />
           )}
         </div>
       )}
@@ -304,9 +306,8 @@ export default function CharacterDetailPage() {
       )}
       {editing && <RemoveCharacter character={character} />}
       {editing && <EditBar ed={ed} onCancel={() => setEditing(false)} />}
-      <OrphanThreads known={(character.sections || []).map((s) => s.title)} />
     </section>
-    </ThreadProvider>
+    </>
   )
 }
 
@@ -398,13 +399,12 @@ function BlankQuestions({ slug }) {
   )
 }
 
-function Section({ title, markdown, file, character, dot }) {
+function Section({ title, markdown, file, dot }) {
   const empty = isEmpty(markdown)
   return (
     <section className={empty ? "char-section threaded empty" : "char-section threaded"} data-thread-section={title}>
       <div className="char-section-head">
         <h2 id={`s-${title}`}>{title}{dot && <EditDot />}</h2>
-        {character && <SectionThread sectionTitle={title} targetLabel={`인물 · ${character.name} · ${title}`} characterSlug={character.slug} />}
       </div>
       {empty ? <p className="muted">아직 빈칸입니다.</p> : <Markdown sourceFile={file}>{markdown}</Markdown>}
     </section>
@@ -479,7 +479,7 @@ function textUnits(text) {
 // 이 페이지에는 곡 버튼과 플레이어 자리(slot)·음량 막대만 두고, 플레이어는 그 자리 위에 겹쳐 보인다.
 // 곡이 여럿이면 곡마다 버튼을 두고, 한 번에 한 곡만 튼다. 이름이 없는 곡은 "테마1"처럼 번호로 부른다.
 function ThemeSong({ slug, songs, name, hero, heroInk }) {
-  const { current, play, stop, volume, setVolume, setSlot } = useThemeSong()
+  const { current, play, stop, volume, setVolume, setSlot, sizes } = useThemeSong()
   const playing = current?.slug === slug ? current.index : -1
   const slotRef = useCallback((el) => setSlot(el ? { slug, el } : null), [slug, setSlot])
   const single = songs.length === 1
@@ -498,9 +498,9 @@ function ThemeSong({ slug, songs, name, hero, heroInk }) {
           </button>
         ))}
       </div>
-      {playing >= 0 && <div ref={slotRef} className="theme-song-player" aria-hidden="true" />}
+      {playing >= 0 && <div ref={slotRef} className="theme-song-player" style={{ width: sizes.page }} aria-hidden="true" />}
       {/* 음량은 곡을 틀 때만 영상 바로 아래에, 영상 폭에 맞춰 둔다(곡 버튼 줄이 길어져 그림 쪽으로 넘어가지 않게) */}
-      {playing >= 0 && <VolumeBar volume={volume} onChange={setVolume} />}
+      {playing >= 0 && <div className="theme-song-volume-wrap" style={{ width: sizes.page }}><VolumeBar volume={volume} onChange={setVolume} /></div>}
     </div>
   )
 }
@@ -547,34 +547,39 @@ const unquote = (text) => text.trim().replace(/^['‘]/, '').replace(/['’]$/, 
 // 카드 하나. 관계 이름은 이 인물 쪽 이름을, 없으면 상대 쪽 이름을 쓴다.
 function RelationCard({ rel, center }) {
   const { person } = rel
-  const main = rel.rel || rel.backRel
-  const color = main?.color || 'var(--muted)'
   const partsOf = (blocks, kind) => blocks.flatMap((b) => b.parts.filter((p) => p.kind === kind))
   const myThoughts = partsOf(rel.mine, '속마음')
   const theirThoughts = partsOf(rel.theirs, '속마음')
   const meets = [...partsOf(rel.mine, '접점').map((p) => ({ ...p, file: rel.file })), ...(rel.mine.length ? [] : partsOf(rel.theirs, '접점').map((p) => ({ ...p, file: rel.theirFile })))]
   // 이름표 없이 적힌 옛 모양 줄
   const plain = [...rel.mine.flatMap((b) => (b.parts.length ? b.parts.filter((p) => !p.kind) : [{ text: b.head }])).map((p) => ({ ...p, file: rel.file }))]
-  return (
-    <li className="rel-card" style={{ '--rel': color }}>
-      <Link to={`/characters/${person.slug}`} className={person.illustration ? 'rel-card-face' : 'rel-card-face is-placeholder'} aria-label={person.name}>
-        <img src={imageSrc(person.illustrationSmall || person.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => person.illustration && centerOnFace(e.currentTarget, person.illustrationFace)} />
+  const face = (who, cls) => {
+    const art = who.illustrationSmall || who.illustration
+    return (
+      <Link to={`/characters/${who.slug}`} className={art ? cls : `${cls} is-placeholder`} aria-label={who.name}>
+        <img src={imageSrc(art || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => art && centerOnFace(e.currentTarget, who.illustrationFace)} />
       </Link>
+    )
+  }
+  // 말풍선 한 줄: 말하는 인물 얼굴 + 말풍선(그 인물이 상대를 보는 관계 이름·색, 속마음). 관계 줄도 속마음도 없으면 그리지 않는다.
+  const bubble = (who, r, side, thoughts, file) => (r?.label || thoughts.length > 0) && (
+    <div className={`rel-msg ${side}`} style={{ '--rel': r?.color || 'var(--muted)' }}>
+      {face(who, 'rel-msg-face')}
+      <div className="rel-bubble">
+        {r?.label && <span className="rel-bubble-label">{r.label}</span>}
+        {thoughts.map((t, i) => (
+          <div key={i} className="rel-bubble-text"><Markdown sourceFile={file} className="inline">{unquote(t.text)}</Markdown></div>
+        ))}
+      </div>
+    </div>
+  )
+  return (
+    <li className="rel-card">
+      <Link to={`/characters/${person.slug}`} className="rel-card-name">{person.name}</Link>
+      {/* 대화창: 이 인물의 말은 왼쪽, 상대의 말은 오른쪽 */}
+      {bubble(center, rel.rel, 'left', myThoughts, rel.file)}
+      {bubble(person, rel.backRel, 'right', theirThoughts, rel.theirFile)}
       <div className="rel-card-body">
-        <div className="rel-card-head">
-          <Link to={`/characters/${person.slug}`} className="rel-card-name">{person.name}</Link>
-          {main?.label && <span className="rel-card-label">{main.label}</span>}
-          {!rel.rel && rel.backRel && <span className="rel-card-dir">{shortNameOf(person)} 쪽에서</span>}
-        </div>
-        {myThoughts.map((p, i) => (
-          <div key={`m${i}`} className="rel-card-thought"><Markdown sourceFile={rel.file} className="inline">{unquote(p.text)}</Markdown></div>
-        ))}
-        {theirThoughts.map((p, i) => (
-          <div key={`t${i}`} className={rel.mine.length ? 'rel-card-thought small' : 'rel-card-thought'}>
-            {rel.mine.length > 0 && <span className="rel-card-who">{shortNameOf(person)} → {shortNameOf(center)}</span>}
-            <Markdown sourceFile={rel.theirFile} className="inline">{unquote(p.text)}</Markdown>
-          </div>
-        ))}
         {plain.map((p, i) => (
           <div key={`p${i}`} className="rel-card-plain"><Markdown sourceFile={p.file} className="inline">{p.text}</Markdown></div>
         ))}

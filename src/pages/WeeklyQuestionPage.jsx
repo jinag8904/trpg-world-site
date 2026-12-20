@@ -82,25 +82,24 @@ export default function WeeklyQuestionPage() {
 
   return (
     <section className="page weekly">
-      <h1 className="page-title" data-wm="WEEKLY">금주의 질문</h1>
+      <h1 className="page-title">금주의 질문</h1>
       {round === undefined && <p className="muted">불러오는 중…</p>}
       {round === null && !failed && <p className="muted">이번 주 질문이 아직 없습니다.</p>}
       {failed && <p className="muted">질문을 불러오지 못했습니다.</p>}
       {round && (
         <>
           <div className="weekly-hero">
-            <span className="weekly-hero-q" aria-hidden="true">Q.</span>
             <p className="weekly-question">{round.question_body}</p>
             <p className="weekly-meta">
               <span>{weekRange(round.week_start)}</span>
               <span className="weekly-meta-dot" aria-hidden="true">·</span>
               <span>{untilNext(round.week_start)}</span>
+              <span className="weekly-meta-dot" aria-hidden="true">·</span>
+              <Link className="weekly-archive-link" to="/weekly/archive">답변 모아 보기 →</Link>
             </p>
-            <p className="weekly-note">캐릭터가 되어 답해 주세요. 그 주 안에는 답을 고칠 수 있고, 답은 프로필에 남지 않습니다.</p>
             {supabase && !member && (
               <Link className="button primary weekly-login" to="/account" state={{ back: location.pathname }}>로그인하고 답하기</Link>
             )}
-            <Link className="weekly-archive-link" to="/weekly/archive">답변 모아 보기 →</Link>
           </div>
           {member && myCharacters.length > 0 && (
             <MyAnswers characters={myCharacters} answers={answers} onChanged={reload} />
@@ -108,27 +107,27 @@ export default function WeeklyQuestionPage() {
 
           <h2 className="section-heading">이번 주 답 {answers.length}개</h2>
           {answers.length === 0 && <p className="muted">아직 답이 없습니다.</p>}
-          <ul className="weekly-answers">
+          <ul className="weekly-answers is-quotes">
             {answers.map((a) => {
               const ch = bySlug.get(a.character_slug)
               if (!ch) console.warn('[금주의 질문] 없는 인물', a.character_slug)
               return (
-                <li key={a.id} className="weekly-answer" style={colorStyle(ch)}>
-                  <div className="weekly-answer-head">
+                <li key={a.id} className="weekly-answer is-quote" style={colorStyle(ch)}>
+                  <p className="weekly-answer-body">{a.body}</p>
+                  <div className="weekly-answer-foot">
                     <Avatar character={ch} />
                     <span className="weekly-answer-who">
                       {ch ? <Link to={`/characters/${a.character_slug}`}>{ch.name}</Link> : a.character_slug}
                       <span className="weekly-answer-creator">{nameOf(a.user_id, a.nickname)}</span>
                     </span>
+                    <LikeButton
+                      answerId={a.id}
+                      likes={likes.of(a.id).likes}
+                      liked={likes.of(a.id).liked}
+                      canLike={Boolean(member) && a.user_id !== userId}
+                      onChange={(v) => likes.set(a.id, v)}
+                    />
                   </div>
-                  <p className="weekly-answer-body">{a.body}</p>
-                  <LikeButton
-                    answerId={a.id}
-                    likes={likes.of(a.id).likes}
-                    liked={likes.of(a.id).liked}
-                    canLike={Boolean(member) && a.user_id !== userId}
-                    onChange={(v) => likes.set(a.id, v)}
-                  />
                 </li>
               )
             })}

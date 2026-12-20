@@ -54,7 +54,7 @@ export default function NewEventDialog({ nameOf }) {
 
   return (
     <>
-      <button type="button" className="button" onClick={open}>+ 사건 추가</button>
+      <button type="button" className="ev-tool-button" onClick={open}><span aria-hidden="true">+</span>사건 추가</button>
       <dialog ref={dialogRef} className="new-character-dialog" aria-labelledby="new-event-title">
         <form onSubmit={create}>
           <h2 id="new-event-title">사건 추가</h2>

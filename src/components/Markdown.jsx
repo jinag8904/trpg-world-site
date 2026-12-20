@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm'
 import { Link } from 'react-router-dom'
 import { resolveLink, sectionId, STATUS, tidyOriginal } from '../lib/world.js'
 import Mermaid from './Mermaid.jsx'
+import world from '../lib/world.js'
+import { Avatar } from '../pages/WeeklyQuestionPage.jsx'
 
 // [확정] 같은 상태 표시를 배지로 보이게 하려고, 먼저 `확정` 같은 인라인 코드로 바꾼다.
 const STATUS_RE = new RegExp(`\\[(${STATUS.join('|')})\\]`, 'g')
@@ -34,8 +36,37 @@ const textOf = (children) =>
     .map((c) => (typeof c === 'string' ? c : c?.props?.children ? textOf(c.props.children) : ''))
     .join('')
 
+// 찾은 글자를 <mark>로 감싸는 remark 플러그인. 코드(배지) 안은 건드리지 않는다.
+function remarkHighlight(query) {
+  const q = query.toLowerCase()
+  const split = (value) => {
+    const out = []
+    let rest = value
+    for (;;) {
+      const i = rest.toLowerCase().indexOf(q)
+      if (i < 0) break
+      if (i > 0) out.push({ type: 'text', value: rest.slice(0, i) })
+      out.push({ type: 'highlight', data: { hName: 'mark' }, children: [{ type: 'text', value: rest.slice(i, i + q.length) }] })
+      rest = rest.slice(i + q.length)
+    }
+    if (rest) out.push({ type: 'text', value: rest })
+    return out
+  }
+  const walk = (node) => {
+    if (!node.children) return
+    node.children = node.children.flatMap((c) => {
+      if (c.type === 'text' && c.value.toLowerCase().includes(q)) return split(c.value)
+      if (c.type !== 'code' && c.type !== 'inlineCode') walk(c)
+      return [c]
+    })
+  }
+  return () => walk
+}
+
 // sourceFile: 이 마크다운이 들어 있던 세계관 파일. 링크를 사이트 주소로 바꿀 때 쓴다.
-export default function Markdown({ children, sourceFile = 'README.md', className = '' }) {
+// faces: 인물 링크 앞에 작은 얼굴을 붙인다(세력 상세의 주요 인물 표 등).
+// highlight: 이 글자를 찾은 글자로 칠한다(자료 찾기).
+export default function Markdown({ children, sourceFile = 'README.md', className = '', faces = false, highlight = '' }) {
   const heading = (tag) =>
     function Heading({ children: kids }) {
       return createElement(tag, { id: sectionId(textOf(kids)) }, kids)
@@ -44,7 +75,7 @@ export default function Markdown({ children, sourceFile = 'README.md', className
   return (
     <div className={`md ${className}`}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={highlight ? [remarkGfm, remarkHighlight(highlight)] : [remarkGfm]}
         components={{
           h2: heading('h2'),
           h3: heading('h3'),
@@ -57,7 +88,12 @@ export default function Markdown({ children, sourceFile = 'README.md', className
                 </a>
               )
             }
-            if (link?.to) return <Link to={link.to}>{kids}</Link>
+            if (link?.to) {
+              const m = faces && link.to.match(/^\/characters\/([^/?#]+)$/)
+              const ch = m && world.characters.find((c) => c.slug === decodeURIComponent(m[1]))
+              if (ch) return <Link to={link.to} className="md-person"><Avatar character={ch} />{kids}</Link>
+              return <Link to={link.to}>{kids}</Link>
+            }
             return <span className="dead-link">{kids}</span>
           },
           code({ className: cls, children: kids }) {

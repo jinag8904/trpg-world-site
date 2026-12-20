@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
-import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
 import EventEditor, { HistoryEditor, RemoveEvent } from '../components/EventEditor.jsx'
 import NewEventDialog from '../components/NewEventDialog.jsx'
 import EventOrderEditor from '../components/EventOrderEditor.jsx'
@@ -15,8 +15,8 @@ import { ORDER_TITLE, HISTORY_TITLE, parseOrder, parseLinks, isHistoryEvent } fr
 const FILE = 'timeline.md'
 const stripLinks = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 
-// 사건 연표: 가로 한 줄에 번호와 제목만 놓고, 누르면 아래에 그 사건의 자세한 설명이 열린다.
-// 순서 밖의 사건은 그 아래 따로 한 줄. 주소에 ?s=사건 이름이 있으면 그 사건을 열어 둔다.
+// 사건 연표: 기록 색인처럼 한 줄에 사건 하나(큰 번호·이름·요약 한 줄). 누르면 그 사건 문서가 화면 가운데에 바로 열린다.
+// 세계 역사와 순서 밖의 사건은 그 아래 따로. 주소에 ?s=사건 이름이 있으면 그 사건 문서를 열어 둔다.
 export default function EventsPage() {
   const [params] = useSearchParams()
   const target = params.get('s')
@@ -40,13 +40,14 @@ export default function EventsPage() {
   const [ordering, setOrdering] = useState(false)
   // 화면에 보이는 이름: 편집 모드의 이름 칸(검증 전)이 있으면 그것, 없으면 처음 이름
   const nameOf = (t) => editedEvent(t, edits.byTitle[t]).values['이름'] || t
-  const toggle = (title) => setSelected((cur) => (cur === title ? null : title))
+  // 색인 줄의 요약 한 줄: 요약 칸 첫 줄(링크는 글자만)
+  const summaryOf = (t) => stripLinks(splitValue(editedEvent(t, edits.byTitle[t]).values['요약']).head || '')
   const step = steps.find((s) => s.title === selected)
 
   return (
-    <ThreadProvider pageFile={FILE}>
+    <>
     <section className="page">
-      <h1 className="page-title" data-wm="EVENTS">사건</h1>
+      <h1 className="page-title">사건</h1>
 
       <section className="ev-section">
         <header className="ev-section-head">
@@ -54,7 +55,7 @@ export default function EventsPage() {
           {supabase && isAdmin && !ordering && (
             <div className="ev-admin-actions">
               <NewEventDialog nameOf={nameOf} />
-              <button type="button" className="button" onClick={() => { setOrdering(true); setSelected(null) }}>순서 바꾸기</button>
+              <button type="button" className="ev-tool-button" onClick={() => { setOrdering(true); setSelected(null) }}><span aria-hidden="true">⇅</span>순서 바꾸기</button>
             </div>
           )}
           {notes.length > 0 && (
@@ -64,17 +65,17 @@ export default function EventsPage() {
           )}
         </header>
         {ordering ? <EventOrderEditor nameOf={nameOf} onCancel={() => setOrdering(false)} /> : (<>
-        <ol className="ev-track">
+        <ol className="ev-index">
           {steps.map((s) => (
-            <TrackNode key={s.n} label={String(s.n).padStart(2, '0')} title={s.title} name={nameOf(s.title)} active={selected === s.title} onClick={() => toggle(s.title)} />
+            <IndexRow key={s.n} label={String(s.n).padStart(2, '0')} title={s.title} name={nameOf(s.title)} summary={summaryOf(s.title)} onClick={() => setSelected(s.title)} />
           ))}
         </ol>
         {history.length > 0 && (
           <>
             <h3 className="ev-track-label" id={`s-${historySection.title}`}>세계 역사</h3>
-            <ul className="ev-track loose">
+            <ul className="ev-index loose">
               {history.map((t) => (
-                <TrackNode key={t} label="◇" title={t} name={nameOf(t)} active={selected === t} onClick={() => toggle(t)} />
+                <IndexRow key={t} title={t} name={nameOf(t)} summary={summaryOf(t)} onClick={() => setSelected(t)} />
               ))}
             </ul>
           </>
@@ -82,9 +83,9 @@ export default function EventsPage() {
         {others.length > 0 && (
           <>
             <h3 className="ev-track-label">순서 밖의 사건</h3>
-            <ul className="ev-track loose">
+            <ul className="ev-index loose">
               {others.map((e) => (
-                <TrackNode key={e.title} label="◆" title={e.title} name={nameOf(e.title)} active={selected === e.title} onClick={() => toggle(e.title)} />
+                <IndexRow key={e.title} title={e.title} name={nameOf(e.title)} summary={summaryOf(e.title)} onClick={() => setSelected(e.title)} />
               ))}
             </ul>
           </>
@@ -93,6 +94,7 @@ export default function EventsPage() {
       </section>
 
       {selected && !ordering && (
+        <DocModal onClose={() => setSelected(null)}>
         <EventCard
           key={selected}
           number={step?.n}
@@ -102,23 +104,43 @@ export default function EventsPage() {
           edits={edits}
           onClose={() => setSelected(null)}
         />
+        </DocModal>
       )}
-      <OrphanThreads known={world.events.map((e) => e.title)} />
     </section>
-    </ThreadProvider>
+    </>
   )
 }
 
-// 연표의 점 하나: 번호(순서 밖은 ◆), 점, 제목
-function TrackNode({ label, title, name, active, onClick }) {
+// 색인 한 줄: 큰 번호(연표만), 이름, 요약 한 줄
+function IndexRow({ label, title, name, summary, onClick }) {
   return (
-    <li className="ev-node-wrap" id={`s-${title}`}>
-      <button type="button" className={active ? 'ev-node active' : 'ev-node'} aria-pressed={active} onClick={onClick}>
-        <span className="ev-node-n">{label}</span>
-        <span className="ev-node-dot" aria-hidden="true" />
-        <span className="ev-node-title">{name || title}</span>
+    <li className="ev-index-row" id={`s-${title}`}>
+      <button type="button" className="ev-index-button" onClick={onClick}>
+        <span className="ev-index-n" aria-hidden={!label}>{label || ''}</span>
+        <span className="ev-index-text">
+          <span className="ev-index-title">{name || title}</span>
+          {summary && <span className="ev-index-sum">{summary}</span>}
+        </span>
       </button>
     </li>
+  )
+}
+
+// 사건 문서를 화면 가운데에 띄운다. 뒤는 어둡게, 바깥·Esc로 닫는다. 애니메이션 없음.
+// 본문(.main)에 transform이 걸려 있어 그 안에 두면 화면 고정이 안 되므로 body 바로 아래에 붙인다.
+function DocModal({ onClose, children }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [onClose])
+  return createPortal(
+    <div className="ev-modal" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      {children}
+    </div>,
+    document.body,
   )
 }
 
@@ -129,11 +151,15 @@ function EventCard({ number, title, note, history, edits, onClose }) {
   const nameOf = (t) => editedEvent(t, edits.byTitle[t]).values['이름'] || t
   const onSaved = async () => { await edits.reload(); setEditing(false) }
   return (
-    <article className="ev-card ev-detail threaded" data-thread-section={title}>
+    <article className={editing ? 'ev-card ev-detail' : 'ev-card ev-detail ev-doc'}>
+      {/* 공문서 머리: 기록부 이름과 문서 번호(연표 사건만) */}
+      <div className="ev-doc-top">
+        <span className="ev-doc-org">통합세계 · 사건 기록부</span>
+        {number && <span className="ev-doc-no">문서 번호 {String(number).padStart(2, '0')}</span>}
+      </div>
       <header className="ev-card-head">
-        <h3 className="ev-title"><span className="ev-detail-n">{number ? String(number).padStart(2, '0') : history ? '◇' : '◆'}</span>{values['이름'] || title}{dotKeys.has('이름') && <EditDot />}</h3>
+        <h3 className="ev-title">{values['이름'] || title}{dotKeys.has('이름') && <EditDot />}</h3>
         <button type="button" className="ev-detail-close" onClick={onClose} aria-label="닫기">✕</button>
-        <SectionThread sectionTitle={title} targetLabel={`사건 · ${title}`} />
         {supabase && isAdmin && !editing && (
           <button type="button" className="char-edit-button ev-edit-button" onClick={() => setEditing(true)}>✎ 편집</button>
         )}
@@ -155,7 +181,7 @@ function EventCard({ number, title, note, history, edits, onClose }) {
 function EventFields({ values, dotKeys }) {
   return (
     <div className="ev-rest">
-      {EVENT_FIELDS.map((key) => {
+      {EVENT_FIELDS.filter((key) => key !== '출처').map((key) => {
         const f = splitValue(values[key])
         const empty = !f.head && f.children.length === 0
         return (
@@ -183,7 +209,7 @@ function EventFields({ values, dotKeys }) {
   )
 }
 
-// 시노비가미 사명: 인물마다 카드 하나. 앞면은 공개 사명, 비밀 사명이 있으면 눌러서 뒤집어 본다.
+// 시노비가미 사명: 인물마다 한 덩어리. 공개 사명은 그대로 보이고, 비밀 사명은 검은 줄로 지워 둔다(가리키거나 누르면 드러남).
 function MissionCards({ value }) {
   const { head, free, people } = splitMissions(value)
   return (
@@ -198,40 +224,31 @@ function MissionCards({ value }) {
 }
 
 function MissionCard({ person }) {
-  const [flipped, setFlipped] = useState(false)
+  const [open, setOpen] = useState(false)
   const m = /^\[[^\]]+\]\(characters\/([^)#]+)\.md/.exec(person.label)
   const c = m && characterBySlug(m[1])
-  const colors = c && colorForAffiliation(c.affiliation)?.colors
-  const style = colors ? { '--f-fill': colors.fill, '--f-stroke': colors.stroke } : undefined
-  const canFlip = Boolean(person.secret)
-  const flip = (e) => {
-    if (!canFlip || e.target.closest('a')) return
-    setFlipped((v) => !v)
-  }
+  const name = c ? <Link to={`/characters/${c.slug}`}>{c.name}</Link> : person.name
+  const toggle = () => setOpen((v) => !v)
   const onKey = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      flip(e)
+      toggle()
     }
   }
-  const name = c ? <Link to={`/characters/${c.slug}`}>{c.name}</Link> : person.name
-  const flipProps = canFlip ? { role: 'button', tabIndex: 0, 'aria-pressed': flipped, 'aria-label': `${person.name} 사명 카드 뒤집기`, onClick: flip, onKeyDown: onKey } : {}
   return (
-    <li className={`ev-mission${canFlip ? ' can-flip' : ''}${flipped ? ' flipped' : ''}${colors ? ' has-color' : ''}`} style={style} {...flipProps}>
-      <div className="ev-mission-inner">
-        <div className="ev-mission-face ev-mission-front" aria-hidden={flipped}>
-          <span className="ev-mission-name">{name}</span>
-          <span className="ev-mission-kind">공개 사명</span>
-          {person.text ? <Markdown sourceFile={FILE} className="inline">{person.text}</Markdown> : <span className="ev-row-empty">비어 있음</span>}
+    <li className="ev-mission">
+      <span className="ev-mission-name">{name}</span>
+      {person.text ? <Markdown sourceFile={FILE} className="inline ev-mission-text">{person.text}</Markdown> : <span className="ev-row-empty">비어 있음</span>}
+      {person.secret && (
+        <div
+          className={open ? 'ev-redact open' : 'ev-redact'}
+          role="button" tabIndex={0} aria-pressed={open}
+          aria-label={open ? `${person.name} 비밀 사명 다시 가리기` : `${person.name} 비밀 사명 보기`}
+          onClick={(e) => { if (!e.target.closest('a')) toggle() }} onKeyDown={onKey}
+        >
+          <Markdown sourceFile={FILE} className="inline">{person.secret}</Markdown>
         </div>
-        {canFlip && (
-          <div className="ev-mission-face ev-mission-back" aria-hidden={!flipped}>
-            <span className="ev-mission-name">{name}</span>
-            <span className="ev-mission-kind">비밀 사명</span>
-            <Markdown sourceFile={FILE} className="inline">{person.secret}</Markdown>
-          </div>
-        )}
-      </div>
+      )}
     </li>
   )
 }

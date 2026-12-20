@@ -8,7 +8,7 @@ function setup(theme) {
   mermaid.initialize({
     startOnLoad: false,
     theme: theme === 'dark' ? 'dark' : 'default',
-    fontFamily: '"Noto Sans KR", sans-serif',
+    fontFamily: '"SUIT Variable", "SUIT", sans-serif',
     flowchart: { curve: 'basis', nodeSpacing: 26, rankSpacing: 50, padding: 12 },
   })
   readyFor = theme

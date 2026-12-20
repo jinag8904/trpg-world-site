@@ -743,7 +743,6 @@ export default function IllustrationUpload({ slug, value, onChange, uploaderRef 
           <button type="button" className="art-ghost" disabled={!canUndo} onClick={undo}>↶ 되돌리기</button>
           {work.original && <button type="button" className="art-ghost" onClick={restoreOriginal}>원본으로 되돌리기</button>}
         </span>
-        {dirty && <p className="art-help">바꾼 그림은 편집 창에서 저장을 누르면 올라갑니다.</p>}
         {foot}
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>

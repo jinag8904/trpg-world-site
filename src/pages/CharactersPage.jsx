@@ -55,6 +55,18 @@ export default function CharactersPage() {
     return { schoolCounts: sc, subCounts: sb }
   }, [edited, groupIdOf])
 
+  // 카드 이름 아래 흐린 한 줄: 닌자는 하위 유파(없으면 유파), 그 밖은 무리 이름.
+  const metaOf = useMemo(() => {
+    const groupLabel = Object.fromEntries(GROUPS.map((g) => [g.id, g.label]))
+    const schoolLabel = Object.fromEntries(SCHOOLS.map((x) => [x.key, x.label]))
+    const subLabel = Object.fromEntries(SCHOOLS.flatMap((x) => x.subs.map((y) => [y.key, y.label])))
+    return (c) => {
+      const g = groupIdOf(c)
+      if (g === 'ninja') return subLabel[subKeyOf(c, GROUPS, SCHOOLS)] || schoolLabel[schoolKeyOf(c, GROUPS)] || groupLabel[g] || ''
+      return groupLabel[g] || ''
+    }
+  }, [groupIdOf])
+
   // 카드에 보이는 이름(약칭) 가나다순. 약칭이 같으면 풀네임으로 가른다.
   const byCardName = useMemo(() => {
     const cardName = new Map(edited.map((c) => [c.slug, shortNameOf(c)]))
@@ -79,7 +91,7 @@ export default function CharactersPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title" data-wm="CHARACTERS">인물</h1>
+      <h1 className="page-title">인물</h1>
 
       <div className="char-tabs-bar">
       <div className="char-tabs" role="tablist" aria-label="인물 무리별로 보기">
@@ -134,22 +146,18 @@ export default function CharactersPage() {
       )}
       {subInfo?.description && <p className="group-description">{subInfo.description}</p>}
 
-      <div className="filters">
-        <label className="field">
-          <span>이름·소속 찾기</span>
-          <input id="char-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="예: 신쥬, 하스바" />
-        </label>
+      <div className="list-toolbar">
+        <input id="char-search" className="list-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="이름·소속 찾기" aria-label="이름·소속 찾기" />
         <Select id="char-creator" label="창작자" value={creator} onChange={setCreator} options={creatorOptions} />
+        <span className="list-count">{list.length}명</span>
         <NewCharacterDialog />
       </div>
-
-      <p className="result-count">{list.length}명</p>
       {list.length === 0 ? (
-        <p className="muted">조건에 맞는 인물이 없습니다. 거르기를 풀어 보세요.</p>
+        <p className="muted">조건에 맞는 인물이 없습니다.</p>
       ) : (
         <div className="card-grid">
           {list.map((c) => (
-            <CharacterCard key={c.slug} character={c} />
+            <CharacterCard key={c.slug} character={c} meta={metaOf(c)} />
           ))}
         </div>
       )}
@@ -159,14 +167,11 @@ export default function CharactersPage() {
 
 function Select({ id, label, value, onChange, options }) {
   return (
-    <label className="field">
-      <span>{label}</span>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value={ALL}>{ALL}</option>
+    <select id={id} className="list-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value={ALL}>{label} {ALL}</option>
         {options.map((o) => (
           <option key={o} value={o}>{o.replace('[미정]', '미정')}</option>
         ))}
-      </select>
-    </label>
+    </select>
   )
 }

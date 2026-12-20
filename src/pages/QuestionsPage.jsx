@@ -7,6 +7,7 @@ import Markdown from '../components/Markdown.jsx'
 import Notice from '../components/Notice.jsx'
 import AnswerBox from '../components/AnswerBox.jsx'
 import UserQuestions from '../components/UserQuestions.jsx'
+import { RelFace } from '../components/RelationMatrix.jsx'
 
 const stripMd = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s*→\s*$/, '').trim()
 const ALL = '전체'
@@ -98,11 +99,11 @@ export default function QuestionsPage() {
   const shownGroups = useMemo(
     () =>
       characterGroups
-        // 인물을 고르면 그 인물만, 안 골랐으면 찾는 글자가 있을 때만 맞는 인물들을 보여 준다.
-        .filter((g) => (person === ALL ? Boolean(query.trim()) : g.slug === person))
+        // 인물을 고르면 그 인물만, 안 골랐으면 모든 인물을 인물별로 보여 준다.
+        .filter((g) => person === ALL || g.slug === person)
         .map((g) => ({ ...g, questions: g.questions.filter(keep) }))
         .filter((g) => g.questions.length),
-    [person, keep, query],
+    [person, keep],
   )
   const shownOthers = useMemo(
     () =>
@@ -123,7 +124,7 @@ export default function QuestionsPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title" data-wm="QUESTIONS">설정 채우기</h1>
+      <h1 className="page-title">설정 채우기</h1>
       {!supabase && <Notice title="답변 제출은 아직 준비 중입니다">지금은 질문만 볼 수 있습니다.</Notice>}
       {supabase && !member && (
         <p className="login-line">
@@ -140,7 +141,7 @@ export default function QuestionsPage() {
           인물별 <span className="count">{characterCount}</span>
         </button>
         <button type="button" role="tab" aria-selected={tab === 'others'} className={tab === 'others' ? 'char-tab active' : 'char-tab'} onClick={() => openTab('others')}>
-          장소·사건·세력 등 <span className="count">{otherCount}</span>
+          장소·사건·세력 <span className="count">{otherCount}</span>
         </button>
         <button type="button" role="tab" aria-selected={tab === 'free'} className={tab === 'free' ? 'char-tab active' : 'char-tab'} onClick={() => openTab('free')}>
           자유 질문
@@ -200,12 +201,13 @@ export default function QuestionsPage() {
               )
             })}
           </div>
-          {shownGroups.length === 0 && (person !== ALL || query.trim()) && <p className="muted">맞는 질문이 없습니다.</p>}
+          {shownGroups.length === 0 && <p className="muted">맞는 질문이 없습니다.</p>}
           {shownGroups.map((g) => {
             const style = g.colors ? { '--f-fill': g.colors.fill, '--f-stroke': g.colors.stroke } : undefined
             return (
               <article key={g.slug} className={g.colors ? 'q-group has-color' : 'q-group'} style={style} id={`s-${g.name}`}>
                 <header className="q-group-head">
+                  <RelFace character={characterBySlug(g.slug)} className="rel-face q-group-face" />
                   <Link to={`/characters/${g.slug}`} className="q-group-name">{g.name}</Link>
                   <span className="count">{g.questions.length}</span>
                 </header>

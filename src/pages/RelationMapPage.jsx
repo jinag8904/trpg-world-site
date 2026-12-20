@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import world, { characterForLabel } from '../lib/world.js'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
-import RelationGraph, { RelationLegend } from '../components/RelationGraph.jsx'
-import SectionThread, { ThreadProvider } from '../components/SectionThread.jsx'
+import { RelationLegend } from '../components/RelationGraph.jsx'
+import RelationMatrix, { peopleOf } from '../components/RelationMatrix.jsx'
+import RelationEgo from '../components/RelationEgo.jsx'
 
 // 관계도 화살표를 관계 탭에서 다시 그린다. build-data가 파일로 그린 것과 같은 규칙이고,
 // 사이트에서 고친 관계(검증 전)도 덮어서 바로 보이게 한다.
@@ -32,11 +34,26 @@ export default function RelationMapPage() {
   const [only, setOnly] = useState(null)
   const current = maps[index]
   const graph = useMemo(() => (current ? withLiveArrows(current.graph, people) : null), [current, people])
+  // ?p=인물 slug 이면 그 사람 중심 그림, 없으면 표
+  const [params, setParams] = useSearchParams()
+  const focusSlug = params.get('p')
+  const focus = useMemo(() => (graph && focusSlug ? peopleOf(graph).find((x) => x.character?.slug === focusSlug) : null), [graph, focusSlug])
+  const pick = (person) => {
+    if (!person.character) return
+    const next = new URLSearchParams(params)
+    next.set('p', person.character.slug)
+    setParams(next)
+  }
+  const backToTable = () => {
+    const next = new URLSearchParams(params)
+    next.delete('p')
+    setParams(next)
+  }
 
   return (
-    <ThreadProvider pageFile="README.md">
-    <section className="page">
-      <h1 className="page-title" data-wm="RELATIONS">관계도</h1>
+    <>
+    <section className="page rel-map-page">
+      <h1 className="page-title">관계도</h1>
 
       <div className="char-tabs" role="tablist" aria-label="관계도 고르기">
         {maps.map((m, i) => (
@@ -49,6 +66,7 @@ export default function RelationMapPage() {
             onClick={() => {
               setIndex(i)
               setOnly(null)
+              backToTable()
             }}
           >
             {m.title.replace(/^\d+\.\s*/, '')}
@@ -56,32 +74,23 @@ export default function RelationMapPage() {
         ))}
       </div>
 
-      {/* 인물 관계도는 관계 탭의 화살표만 그려서 점선이 없다 */}
-      <RelationLegend onPick={setOnly} only={only} dashed={false} />
+      <RelationLegend onPick={setOnly} only={only} dashed={false} faint={false} />
 
       {current ? (
-        <RelationGraph
-          key={current.title}
-          graph={graph}
-          quietLabels
-          mergePairs
-          tries={12}
-          only={only}
-          hint="사람을 누르면 그 관계만 선 이름과 함께 보입니다. 위의 선 색을 누르면 그 색 선만 보입니다."
-        />
+        focus ? (
+          <>
+            <button type="button" className="rel-back" onClick={backToTable}>
+              ← 표
+            </button>
+            <RelationEgo graph={graph} focusId={focus.id} onFocus={pick} only={only} />
+          </>
+        ) : (
+          <RelationMatrix graph={graph} only={only} onPick={pick} />
+        )
       ) : (
         <p className="muted">아직 관계도가 없습니다.</p>
       )}
-
-      {current && (
-        <div className="threaded map-thread">
-          <div className="char-section-head">
-            <h2 className="panel-title">이 관계도에 대한 의견</h2>
-            <SectionThread key={current.title} sectionTitle={`관계도 · ${current.title}`} targetLabel={`관계도 · ${current.title.replace(/^\d+\.\s*/, '')}`} />
-          </div>
-        </div>
-      )}
     </section>
-    </ThreadProvider>
+    </>
   )
 }

@@ -202,7 +202,6 @@ export default function EventEditor({ title, values, nameOf, onCancel, onSaved }
 
   return (
     <div className="ev-rest ev-editor">
-      <p className="ev-edit-help">줄을 바꾸면 아래 줄로 들어갑니다. 줄 앞에 띄어쓰기 두 칸을 넣으면 한 단계 더 안쪽으로 들어갑니다. 비워 두면 "비어 있음"으로 보입니다.</p>
       <div className="ev-row ev-edit-row">
         <label className="ev-row-label" htmlFor="ev-edit-이름">이름</label>
         <div className="ev-row-body">

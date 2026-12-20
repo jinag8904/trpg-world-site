@@ -53,7 +53,7 @@ export default function AnswerBox({ questionKey, questionText, characterSlug = n
         <Link className="button answer-open" to="/account" state={{ back: location.pathname + location.search }}>로그인하고 답변하기</Link>
       )}
       {supabase && member && !open && (
-        <button type="button" className="button answer-open" onClick={() => setOpen(true)}>✎ 답변하기</button>
+        <button type="button" className="button answer-open" onClick={() => setOpen(true)}>답변하기</button>
       )}
       {supabase && member && open && (
         <form className="mini-form" onSubmit={submit}>

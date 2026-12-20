@@ -1,7 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import world, { characterBySlug, colorForAffiliation } from '../lib/world.js'
 import Markdown from '../components/Markdown.jsx'
-import SectionThread, { ThreadProvider, OrphanThreads } from '../components/SectionThread.jsx'
 
 const FILE = 'places.md'
 
@@ -27,6 +26,11 @@ const MAP = [
       { title: '현세의 회색 지대', label: '회색 지대', depth: 1 },
       { title: '뒷세계', depth: 2 },
     ],
+  },
+  {
+    world: '마계',
+    color: '#B05FD6', // 세 번째 세계(12-19). 아직 층이 정해지지 않아 세계 띠 하나만 그린다.
+    layers: [],
   },
 ]
 const ON_MAP = MAP.flatMap((m) => [m.world, ...m.layers.map((l) => l.title)])
@@ -77,40 +81,47 @@ export default function PlacesPage() {
 
   const place = byTitle(picked)
   const isSmall = smalls.some((p) => p.title === picked)
+  // 고른 장소가 속한 세계만 넓게 펼쳐 층(하위 장소)을 보여 준다. 작은 장소는 점이 찍힌 세계(현세).
+  const openWorld = (MAP.find((m) => m.world === picked || m.layers.some((l) => l.title === picked)) || (isSmall && MAP.find((m) => m.layers.some((l) => l.spots))) || MAP[0]).world
 
   return (
-    <ThreadProvider pageFile={FILE}>
+    <>
       <section className="page">
-        <h1 className="page-title" data-wm="PLACES">장소</h1>
+        <h1 className="page-title">장소</h1>
 
-        <div className="section-stack">
-          <div className="pl-map">
+        <div className="section-stack pl-split">
+          <div className="pl-map pl-map-fold">
             {MAP.map((m, i) => (
-              <WorldColumn key={m.world} map={m} picked={picked} pick={pick} groups={m.layers.some((l) => l.spots) ? groups : []} veilBefore={i > 0} />
+              <WorldColumn key={m.world} map={m} picked={picked} pick={pick} groups={m.layers.some((l) => l.spots) ? groups : []} veilBefore={i > 0} open={m.world === openWorld} />
             ))}
           </div>
           {place && (isSmall ? <PlaceCard key={place.title} place={place} open /> : <BigPlace key={place.title} place={place} />)}
         </div>
 
-        <OrphanThreads known={world.places.map((p) => p.title)} />
       </section>
-    </ThreadProvider>
+    </>
   )
 }
 
 // 세계 하나: 이름(누르면 그 세계 설명), 그 아래 층들. 두 번째 세계 앞에는 '막'을 긋는다.
-function WorldColumn({ map, picked, pick, groups, veilBefore }) {
+function WorldColumn({ map, picked, pick, groups, veilBefore, open }) {
   const on = (title) => (title === picked ? ' on' : '')
   return (
     <>
       {veilBefore && (
         <div className="pl-veil" aria-hidden="true" />
       )}
-      <div className="pl-world" style={{ '--world': map.color }}>
+      <div className={open ? "pl-world is-open" : "pl-world is-folded"} style={{ '--world': map.color }}>
         <button type="button" className={`pl-world-name${on(map.world)}`} onClick={() => pick(map.world)}>
           <span className="pl-world-text">{map.world}</span>
         </button>
-        {map.layers.map((l) => (
+        {!open && (
+          <button type="button" className="pl-layer d0 pl-layer-empty" onClick={() => pick(map.world)} aria-label={`${map.world} 펼치기`} />
+        )}
+        {open && map.layers.length === 0 && (
+          <button type="button" className={`pl-layer d0 pl-layer-empty${on(map.world)}`} onClick={() => pick(map.world)} aria-label={map.world} />
+        )}
+        {open && map.layers.map((l) => (
           <div key={l.title} className={`pl-layer d${l.depth}${on(l.title)}`}>
             <button type="button" className="pl-layer-name" onClick={() => pick(l.title)}>
               {l.label || l.title}
@@ -142,10 +153,9 @@ function WorldColumn({ map, picked, pick, groups, veilBefore }) {
 function BigPlace({ place }) {
   const { what, cast, rest } = splitPlace(place.markdown)
   return (
-    <article className="panel threaded" id={`s-${place.title}`} data-thread-section={place.title}>
+    <article className="panel threaded" id={`s-${place.title}`} data-scroll="narrow" data-thread-section={place.title}>
       <div className="char-section-head">
         <h2 className="panel-title">{place.title}</h2>
-        <SectionThread sectionTitle={place.title} targetLabel={`장소 · ${place.title}`} />
       </div>
       {what && <Markdown sourceFile={FILE} className="inline pl-what">{what}</Markdown>}
       <Cast cast={cast} />
@@ -181,13 +191,12 @@ function Cast({ cast }) {
 function PlaceCard({ place, open }) {
   const { what, cast, nameUnset, rest } = splitPlace(place.markdown)
   return (
-    <article className="pl-card threaded" id={`s-${place.title}`} data-thread-section={place.title}>
+    <article className="pl-card threaded" id={`s-${place.title}`} data-scroll="narrow" data-thread-section={place.title}>
       <div className="char-section-head">
         <h3 className="pl-title">
           {place.title}
           {nameUnset && <span className="pl-name-note">이 세계 이름 미정</span>}
         </h3>
-        <SectionThread sectionTitle={place.title} targetLabel={`장소 · ${place.title}`} />
       </div>
       {what && <Markdown sourceFile={FILE} className="inline pl-what">{what}</Markdown>}
       <Cast cast={cast} />

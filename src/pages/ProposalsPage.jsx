@@ -16,6 +16,8 @@ export default function ProposalsPage() {
   const [proposals, setProposals] = useState([])
   const [comments, setComments] = useState({})
   const [loadError, setLoadError] = useState('')
+  const [formOpen, setFormOpen] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
 
   const load = useCallback(async () => {
     if (!supabase) return
@@ -41,25 +43,22 @@ export default function ProposalsPage() {
 
   return (
     <section className="page">
-      <h1 className="page-title" data-wm="PROPOSALS">설정 제안하기</h1>
+      <h1 className="page-title">설정 제안하기</h1>
       {!supabase && <Notice title="제안과 토론은 아직 준비 중입니다">지금은 진행 방식만 볼 수 있습니다.</Notice>}
 
-      {/* 진행 방식: 한 줄 흐름만 보이고, 누르면 단계 설명이 펼쳐진다. */}
-      <details className="prop-how">
-        <summary>
-          {['제안', '토론', '승인', '반영'].map((s, i) => (
-            <span key={s} className="prop-step">{i > 0 && <span className="prop-arrow" aria-hidden="true">→</span>}{s}</span>
-          ))}
-        </summary>
-        <ol className="steps">
-          <li><strong>제안</strong>고치거나 더하고 싶은 설정과 이유를 적는다.</li>
-          <li><strong>토론</strong>다른 친구들이 댓글로 의견을 나눈다.</li>
-          <li><strong>승인</strong>인물 제안은 그 인물의 창작자가, 세계 전체 제안은 관리자가 승인한다.</li>
-          <li><strong>반영</strong>관리자가 기존 설정과 부딪히지 않는지 보고 설정에 넣는다.</li>
-        </ol>
-      </details>
-
-      {supabase && member && <ProposalForm onSubmitted={load} />}
+      {/* 제안 쓰는 칸은 '제안하기' 단추를 눌러야 펼쳐진다. */}
+      {supabase && member && !formOpen && (
+        <div className="uq-open">
+          {submitted && <p className="form-ok" role="status">제안을 남겼습니다. 아래 목록에서 토론할 수 있습니다.</p>}
+          <button type="button" className="button answer-open" onClick={() => { setFormOpen(true); setSubmitted(false) }}>제안하기</button>
+        </div>
+      )}
+      {supabase && member && formOpen && (
+        <ProposalForm
+          onSubmitted={() => { setFormOpen(false); setSubmitted(true); load() }}
+          onClose={() => setFormOpen(false)}
+        />
+      )}
       {supabase && !member && (
         <p className="login-line">
           <Link to="/account" state={{ back: location.pathname + location.search }}>로그인</Link> 후 제안과 댓글을 남길 수 있습니다.
@@ -91,7 +90,7 @@ export default function ProposalsPage() {
   )
 }
 
-function ProposalForm({ onSubmitted }) {
+function ProposalForm({ onSubmitted, onClose }) {
   const [kind, setKind] = useState(TARGET_KINDS[0])
   const [slug, setSlug] = useState('')
   const [targetName, setTargetName] = useState('')
@@ -167,6 +166,7 @@ function ProposalForm({ onSubmitted }) {
       {done && <p className="form-ok" role="status">제안을 남겼습니다. 아래 목록에서 토론할 수 있습니다.</p>}
       <div className="form-actions">
         <button type="submit" className="button primary" disabled={saving}>{saving ? '내는 중…' : '제안 내기'}</button>
+        <button type="button" className="button" onClick={onClose}>닫기</button>
       </div>
     </form>
   )
@@ -200,12 +200,11 @@ function ProposalCard({ proposal, comments, onChanged }) {
 
   return (
     <article className="panel proposal">
-      <header className="proposal-head">
-        <span className="tag">{proposal.target}</span>
-        <span className={`state state-${proposal.status}`}>{STATUS_LABEL[proposal.status] || proposal.status}</span>
-      </header>
       {!editingProposal && <h3 className="proposal-title">{proposal.title}</h3>}
-      <p className="proposal-meta">{nameOf(proposal.user_id, proposal.nickname)} · {new Date(proposal.created_at).toLocaleDateString('ko-KR')}</p>
+      <p className="proposal-meta">
+        {nameOf(proposal.user_id, proposal.nickname)} · {new Date(proposal.created_at).toLocaleDateString('ko-KR')} · {proposal.target}
+        {proposal.status !== 'new' && <> · <span className={`proposal-state state-${proposal.status}`}>{STATUS_LABEL[proposal.status] || proposal.status}</span></>}
+      </p>
       <EditableText
         text={proposal.body}
         title={proposal.title}

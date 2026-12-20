@@ -38,7 +38,7 @@ export default function QuizPage() {
   return (
     <section className="page quiz">
       <p className="quiz-back"><Link to="/quiz">← 퀴즈 목록</Link></p>
-      <h1 className="page-title quiz-title" data-wm="QUIZ">{topic.label}</h1>
+      <h1 className="page-title quiz-title">{topic.label}</h1>
       {pool === null && <p className="muted">문제를 불러오는 중…</p>}
       {pool && pool.length === 0 && <p className="muted">아직 낼 문제가 없습니다.</p>}
       {pool && pool.length > 0 && !run && !done && <StartPanel topic={topic} total={pool.length} onStart={start} />}
@@ -82,7 +82,6 @@ function StartPanel({ topic, total, onStart }) {
   const counts = QUIZ_COUNTS.filter((n) => n < total)
   return (
     <div className="quiz-start">
-      <p>{topic.desc}</p>
       <p className="muted">이름은 전체 이름, 약칭, 원어 이름, 다른 인물과 겹치지 않는 이름 낱말 하나 모두 정답으로 칩니다. 띄어쓰기는 상관없습니다.</p>
       <p className="quiz-start-label">몇 문제를 풀까요?</p>
       <div className="quiz-counts">
@@ -137,7 +136,9 @@ function Play({ question, number, total, characters, onNext }) {
 
   return (
     <div className="quiz-play">
-      <p className="quiz-progress">{number} / {total}</p>
+      <div className="quiz-progress" role="progressbar" aria-label={`${number} / ${total}`} aria-valuemin={1} aria-valuemax={total} aria-valuenow={number}>
+        <span style={{ width: `${(number / total) * 100}%` }} />
+      </div>
       <QuestionView question={question} reveal={reveal} />
       {!reveal ? (
         <form className="quiz-answer" onSubmit={(e) => { e.preventDefault(); if (input.trim()) answer(false) }}>
@@ -146,14 +147,14 @@ function Play({ question, number, total, characters, onNext }) {
           <button type="button" className="button" onClick={() => answer(true)} disabled={busy}>넘기기</button>
         </form>
       ) : (
-        <div className={reveal.ok ? 'quiz-reveal is-right' : 'quiz-reveal is-wrong'}>
-          <p className="quiz-verdict">{reveal.ok ? '정답!' : '땡!'}</p>
+        <div className={reveal.ok ? 'quiz-reveal is-right' : 'quiz-reveal is-wrong'} style={ch?.themeColor ? { '--weekly-color': ch.themeColor } : undefined}>
           {ch && (
             <div className="quiz-who">
               <Avatar character={ch} />
               <strong>{ch.name}</strong>
             </div>
           )}
+          <p className="quiz-verdict">{reveal.ok ? '정답' : '오답'}</p>
           {reveal.failed && <p className="muted">정답을 불러오지 못했습니다.</p>}
           <button ref={nextRef} type="button" className="button primary" onClick={() => onNext(reveal.ok)}>
             {number < total ? '다음' : '결과 보기'}
@@ -430,7 +431,7 @@ function RankingSubmit({ topic, done }) {
     setState(result)
   }
   if (done.size === 'all' && !allRankingOn(topic.id)) {
-    return <p className="quiz-comment-note">이 주제는 문제 수가 계속 늘어서, 전부 풀기는 순위에 올리지 않아요.</p>
+    return null // 이 주제의 전부 풀기는 순위에 올리지 않는다
   }
   if (state && typeof state === 'object') {
     return (

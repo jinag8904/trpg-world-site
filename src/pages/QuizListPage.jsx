@@ -7,8 +7,7 @@ export default function QuizListPage() {
 
   return (
     <section className="page quiz">
-      <h1 className="page-title" data-wm="QUIZ">퀴즈</h1>
-      <p className="muted">누구인지 이름을 맞혀 보세요. 로그인하지 않아도 풀 수 있습니다.</p>
+      <h1 className="page-title">퀴즈</h1>
       <ul className="quiz-topics">
         {TOPICS.map((t) => {
           const pool = pools[t.id]
@@ -37,7 +36,6 @@ function TopicBody({ topic, note }) {
   return (
     <>
       <strong className="quiz-topic-title">{topic.label}</strong>
-      <span className="quiz-topic-desc">{topic.desc}</span>
       <span className="quiz-topic-count">{note}</span>
     </>
   )

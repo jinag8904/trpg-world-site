@@ -5,6 +5,7 @@ import { supabase, friendlyError, STATUS_LABEL } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
 import CharacterPicker from './CharacterPicker.jsx'
 import EditableText from './EditableText.jsx'
+import { RelFace } from './RelationMatrix.jsx'
 
 // 자유 질문: 가입한 친구가 직접 올린 질문과 그 답.
 // 누구나 답을 달고, 창작자(세계 질문은 진)가 직접 답하거나 다른 답을 채택한다(여러 개 가능).
@@ -38,13 +39,53 @@ export default function UserQuestions({ characterSlug = null }) {
       <QuestionForm characterSlug={characterSlug} onSubmitted={load} />
       {loadError && <p className="form-error" role="alert">{loadError}</p>}
       {!loadError && questions.length === 0 && <p className="muted">아직 올라온 질문이 없습니다.</p>}
-      <div className="q-list">
-        {questions.map((q) => (
-          <UserQuestionCard key={q.id} question={q} showTarget={!characterSlug} onChanged={load} />
-        ))}
-      </div>
+      {characterSlug ? (
+        <div className="q-list">
+          {questions.map((q) => (
+            <UserQuestionCard key={q.id} question={q} showTarget={false} onChanged={load} />
+          ))}
+        </div>
+      ) : (
+        // 설정 채우기의 자유 질문 탭: 인물별 탭처럼 무엇에 대한 질문인지(인물·세력…)로 묶는다. 최근 질문이 있는 묶음이 위로.
+        <div className="q-groups">
+          {groupByTarget(questions).map((g) => (
+            <article key={g.key} className="q-group">
+              <header className="q-group-head">
+                {g.character && <RelFace character={g.character} className="rel-face q-group-face" />}
+                {g.character ? (
+                  <Link to={`/characters/${g.character.slug}`} className="q-group-name">{g.character.name}</Link>
+                ) : (
+                  <span className="q-group-name">{g.name}</span>
+                )}
+                <span className="count">{g.questions.length}</span>
+              </header>
+              <div className="q-list">
+                {g.questions.map((q) => (
+                  <UserQuestionCard key={q.id} question={q} showTarget={false} onChanged={load} />
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
     </div>
   )
+}
+
+// 질문을 대상(인물이면 그 인물, 아니면 '세력 · 사신 연합' 같은 대상 글)으로 묶는다.
+function groupByTarget(questions) {
+  const groups = []
+  const byKey = {}
+  for (const q of questions) {
+    const character = q.character_slug ? characterBySlug(q.character_slug) : null
+    const key = character ? `c:${character.slug}` : `t:${q.target || '그 밖'}`
+    if (!byKey[key]) {
+      byKey[key] = { key, character, name: q.target || '그 밖', questions: [] }
+      groups.push(byKey[key])
+    }
+    byKey[key].questions.push(q)
+  }
+  return groups
 }
 
 function QuestionForm({ characterSlug, onSubmitted }) {
@@ -105,7 +146,7 @@ function QuestionForm({ characterSlug, onSubmitted }) {
     return (
       <div className="uq-open">
         {done && <p className="form-ok" role="status">질문을 올렸습니다.</p>}
-        <button type="button" className="button answer-open" onClick={() => { setOpen(true); setDone(false) }}>✎ 질문 올리기</button>
+        <button type="button" className="button answer-open" onClick={() => { setOpen(true); setDone(false) }}>질문 올리기</button>
       </div>
     )
   }
@@ -191,13 +232,6 @@ function UserQuestionCard({ question, showTarget, onChanged }) {
     <div className="q-card uq-card">
       <div className="q-card-head">
         <div className="q-body">
-          {showTarget && (
-            question.character_slug && characterBySlug(question.character_slug) ? (
-              <Link className="uq-target" to={`/characters/${question.character_slug}?tab=blanks`}>{question.target}</Link>
-            ) : (
-              <span className="uq-target">{question.target}</span>
-            )
-          )}
           <EditableText
             text={question.body}
             canEdit={myQuestion}
@@ -211,7 +245,20 @@ function UserQuestionCard({ question, showTarget, onChanged }) {
             deleteConfirm={answers.length ? '이 질문을 삭제하시겠습니까? 달린 답변도 함께 지워지고, 되돌릴 수 없습니다.' : '이 질문을 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.'}
             onSaved={onChanged}
           />
-          <p className="uq-meta">{nameOf(question.user_id, question.nickname)} · {new Date(question.created_at).toLocaleDateString('ko-KR')}</p>
+          {/* 다른 탭의 '관련 설정' 줄처럼: 누가·언제 · 어디에 대한 질문인지 */}
+          <p className="uq-meta">
+            {nameOf(question.user_id, question.nickname)} · {new Date(question.created_at).toLocaleDateString('ko-KR')}
+            {showTarget && (
+              <>
+                {' · '}
+                {question.character_slug && characterBySlug(question.character_slug) ? (
+                  <Link className="uq-target" to={`/characters/${question.character_slug}?tab=blanks`}>{question.target}</Link>
+                ) : (
+                  <span className="uq-target">{question.target}</span>
+                )}
+              </>
+            )}
+          </p>
         </div>
         <span className={answers.length ? 'q-answers has' : 'q-answers'}>답변 {answers.length}</span>
       </div>
@@ -261,7 +308,7 @@ function UserQuestionCard({ question, showTarget, onChanged }) {
           <Link className="button answer-open" to="/account" state={{ back: location.pathname + location.search }}>로그인하고 답변하기</Link>
         )}
         {supabase && member && !open && (
-          <button type="button" className="button answer-open" onClick={() => setOpen(true)}>✎ 답변하기</button>
+          <button type="button" className="button answer-open" onClick={() => setOpen(true)}>답변하기</button>
         )}
         {supabase && member && open && (
           <form className="mini-form" onSubmit={submit}>

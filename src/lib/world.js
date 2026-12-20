@@ -40,9 +40,9 @@ export function resolveLink(sourceFile, href) {
     }
     target = parts.join('/')
   }
-  // README의 용어·빈칸 지도는 자료 페이지에 있다.
+  // README의 용어는 자료 페이지에 있다. 빈칸 지도는 사이트에 보이는 곳이 없다.
   if (target === 'README.md' && section === '용어') return { to: '/about/glossary' }
-  if (target === 'README.md' && section && section.startsWith('빈칸 지도')) return { to: '/about/blanks' }
+  if (target === 'README.md' && section && section.startsWith('빈칸 지도')) return null
   const route = routeForFile(target)
   if (!route) return null
   return { to: section ? `${route}?s=${encodeURIComponent(section)}` : route }
@@ -132,9 +132,9 @@ export function placeOf(pageFile, sectionTitle) {
   const ch = /^characters\/(.+)\.md$/.exec(pageFile)
   if (ch) page = `인물 · ${characterBySlug(ch[1])?.name || ch[1]}`
   else if (!page) page = world.files[pageFile]?.title || pageFile
-  // 관계도와 빈칸 지도는 README에 있지만 보이는 페이지가 따로 있다.
+  // 관계도는 README에 있지만 보이는 페이지가 따로 있다. 빈칸 지도는 사이트에 보이는 곳이 없어 링크 없이 이름만.
   if (pageFile === 'README.md' && section.startsWith('관계도')) return { label: `관계도 › ${section.replace(/^관계도 · /, '')}`, to: '/relations' }
-  if (pageFile === 'README.md' && section.startsWith('빈칸 지도')) return { label: `자료 › ${section}`, to: '/about/blanks' }
+  if (pageFile === 'README.md' && section.startsWith('빈칸 지도')) return { label: section, to: null }
   if (pageFile === 'README.md' && section === '용어') return { label: '자료 › 용어', to: '/about/glossary' }
   const route = routeForFile(pageFile)
   const to = route ? (section && section !== '전체' ? `${route}?s=${encodeURIComponent(section)}` : route) : null

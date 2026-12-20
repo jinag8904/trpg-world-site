@@ -44,7 +44,7 @@ function RankingBoard({ topic, size, label }) {
               <span className="quiz-ranking-place">{i + 1}</span>
               <span className="quiz-ranking-name">{row.nickname}</span>
               <span className="quiz-ranking-score">{row.correct}/{row.total}</span>
-              {isAdmin && <button type="button" className="quiz-delete" onClick={() => remove(row)}>지우기</button>}
+              {isAdmin && <button type="button" className="quiz-delete" onClick={() => remove(row)} aria-label="지우기" title="지우기">✕</button>}
             </li>
           ))}
         </ol>

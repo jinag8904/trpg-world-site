@@ -4,9 +4,9 @@ import { useEditedCharacter } from '../lib/characterEdits.jsx'
 import { completenessOf, shownLevelOf, useCompleteBadges } from '../lib/completeness.js'
 import CompleteBadge from './CompleteBadge.jsx'
 
-// 인물 목록의 얼굴 카드: 일러스트(없으면 공통 실루엣) 아래쪽에 약칭만 얹는다. 풀네임은 가리키면 나온다.
-// 평소엔 흑백이고, 가리키면 그 인물의 테마색(없으면 세력색)이 켜진다.
-export default function CharacterCard({ character: fileCharacter }) {
+// 인물 목록의 얼굴 카드: 일러스트(없으면 공통 실루엣), 그 아래에 약칭과 흐린 한 줄(meta: 유파·무리). 풀네임은 가리키면 나온다.
+// 그림은 늘 제 색으로 보인다. (--card-color는 금주의 질문 고르기 카드가 쓴다)
+export default function CharacterCard({ character: fileCharacter, meta }) {
   // 사이트에서 고친 약칭·테마색(검증 전)도 바로 반영한다.
   const { character, values } = useEditedCharacter(fileCharacter)
   const { bySlug: approvedBySlug } = useCompleteBadges()
@@ -23,6 +23,7 @@ export default function CharacterCard({ character: fileCharacter }) {
       <CompleteBadge level={shownLevelOf(approvedBySlug[character.slug], completenessOf(character, values))} className="char-card-complete" />
       <span className="char-body">
         <span className="char-name">{shortNameOf(character)}</span>
+        {meta && <span className="char-meta">{meta}</span>}
       </span>
     </Link>
   )

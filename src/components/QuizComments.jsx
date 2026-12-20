@@ -94,7 +94,7 @@ export default function QuizComments({ topic }) {
               <p className="quiz-comment-meta">
                 <strong>{row.nickname}</strong>
                 <span className="muted">{new Date(row.created_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}</span>
-                {isAdmin && <button type="button" className="quiz-delete" onClick={() => remove(row)}>지우기</button>}
+                {isAdmin && <button type="button" className="quiz-delete" onClick={() => remove(row)} aria-label="지우기" title="지우기">✕</button>}
               </p>
               <p className="quiz-comment-text">{row.body}</p>
             </li>

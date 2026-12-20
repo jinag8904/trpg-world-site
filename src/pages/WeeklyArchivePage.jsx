@@ -76,7 +76,7 @@ export default function WeeklyArchivePage() {
   return (
     <section className="page weekly weekly-archive">
       <p className="weekly-archive-back"><Link to="/weekly">← 금주의 질문</Link></p>
-      <h1 className="page-title" data-wm="ARCHIVE">답변 모아 보기</h1>
+      <h1 className="page-title">답변 모아 보기</h1>
 
       <div className="chips weekly-archive-modes" role="group" aria-label="모아 보는 방법">
         {[{ id: 'question', label: '질문별' }, { id: 'character', label: '캐릭터별' }].map((m) => (
@@ -128,7 +128,6 @@ function ByQuestion({ questions, bySlug, characters, onChanged }) {
       </ul>
 
       <div className="weekly-hero weekly-archive-hero">
-        <span className="weekly-hero-q" aria-hidden="true">Q.</span>
         <p className="weekly-question">{picked.body}</p>
         <p className="weekly-meta"><span>{picked.weeks.map(weekRange).join(', ')}</span></p>
       </div>
@@ -212,7 +211,7 @@ function ByCharacter({ rows, questions, bySlug, characters }) {
 
       <p className="result-count">{list.length}명</p>
       {list.length === 0 ? (
-        <p className="muted">조건에 맞는 인물이 없습니다. 거르기를 풀어 보세요.</p>
+        <p className="muted">조건에 맞는 인물이 없습니다.</p>
       ) : (
         <div className="card-grid" ref={gridRef}>
           {list.map((c, i) => (
@@ -239,9 +238,9 @@ function PersonAnswers({ character, answers, bodyOfQuestion }) {
           <span className="weekly-answer-creator">답 {answers.length}개</span>
         </span>
       </div>
-      <ul className="weekly-answers">
+      <ul className="weekly-answers is-quotes">
         {answers.map((a) => (
-          <li key={a.id} className="weekly-answer" style={colorStyle(character)}>
+          <li key={a.id} className="weekly-answer is-quote" style={colorStyle(character)}>
             <p className="weekly-archive-q">Q. {bodyOfQuestion.get(questionKeyOf(a)) || a.question_body}</p>
             <p className="weekly-answer-body">{a.body}</p>
             <p className="weekly-archive-date">{weekRange(a.week_start)}</p>
@@ -272,20 +271,20 @@ function PickCard({ character, on, onClick }) {
 function AnswerList({ answers, bySlug }) {
   const { nameOf } = useAuth()
   return (
-    <ul className="weekly-answers">
+    <ul className="weekly-answers is-quotes">
       {answers.map((a) => {
         const ch = bySlug.get(a.character_slug)
         if (!ch) console.warn('[답변 모아 보기] 없는 인물', a.character_slug)
         return (
-          <li key={a.id} className="weekly-answer" style={colorStyle(ch)}>
-            <div className="weekly-answer-head">
+          <li key={a.id} className="weekly-answer is-quote" style={colorStyle(ch)}>
+            <p className="weekly-answer-body">{a.body}</p>
+            <div className="weekly-answer-foot">
               <Avatar character={ch} />
               <span className="weekly-answer-who">
                 {ch ? <Link to={`/characters/${a.character_slug}`}>{ch.name}</Link> : a.character_slug}
                 <span className="weekly-answer-creator">{nameOf(a.user_id, a.nickname)}</span>
               </span>
             </div>
-            <p className="weekly-answer-body">{a.body}</p>
           </li>
         )
       })}

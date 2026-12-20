@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
+import settings from '../data/settings.json'
 
 // 테마곡 플레이어: 사이트 전체에 유튜브 플레이어를 하나만 둔다. 그래서 다른 페이지로 가도
 // 멈추거나 다른 곡을 틀 때까지 계속 재생된다.
@@ -25,6 +26,18 @@ const savedVolume = () => {
 const REPEAT_KEY = 'playlistRepeat'
 const savedRepeat = () => localStorage.getItem(REPEAT_KEY) === '1'
 
+// 영상 크기(2026-12-19): 영상 모서리 손잡이를 끌어 16:9 그대로 늘이고 줄인다. 프로필 자리(page)와 작은 창(mini)의 폭을
+// 따로 이 브라우저에 기억한다. 가장 작은 폭과 처음 폭은 settings.json(themeSongMinWidth·PageWidth·MiniWidth).
+const SIZE_KEY = 'themeSongWidth'
+const savedSizes = () => {
+  const base = { page: settings.themeSongPageWidth, mini: settings.themeSongMiniWidth }
+  try {
+    const s = JSON.parse(localStorage.getItem(SIZE_KEY) || '{}')
+    for (const k of ['page', 'mini']) if (Number(s[k]) >= settings.themeSongMinWidth) base[k] = Number(s[k])
+  } catch { /* 망가진 값은 처음 폭으로 */ }
+  return base
+}
+
 const ThemeSongContext = createContext(null)
 export const useThemeSong = () => useContext(ThemeSongContext)
 
@@ -37,6 +50,12 @@ export function ThemeSongProvider({ children }) {
   const [repeat, setRepeatState] = useState(savedRepeat)
   const seq = useRef(0)
   const [volume, setVolumeState] = useState(savedVolume)
+  const [sizes, setSizes] = useState(savedSizes)
+  const setSongWidth = useCallback((kind, w) => setSizes((s) => {
+    const next = { ...s, [kind]: Math.round(w) }
+    localStorage.setItem(SIZE_KEY, JSON.stringify(next))
+    return next
+  }), [])
   const [slot, setSlot] = useState(null) // { slug, el }: 지금 보이는 인물 페이지의 플레이어 자리
   const frame = useRef(null)
   const volumeRef = useRef(volume)
@@ -124,7 +143,7 @@ export function ThemeSongProvider({ children }) {
     return () => window.removeEventListener('message', onMessage)
   }, [songKey, inQueue, step])
 
-  const value = { current, queue, repeat, volume, play, playQueue, next, prev, stop, setRepeat, setVolume, setSlot }
+  const value = { current, queue, repeat, volume, play, playQueue, next, prev, stop, setRepeat, setVolume, setSlot, sizes, setSongWidth }
   return (
     <ThemeSongContext.Provider value={value}>
       {children}
@@ -135,7 +154,7 @@ export function ThemeSongProvider({ children }) {
 
 // 플레이어 창. 인물 페이지 자리가 있으면 그 위에 겹치고, 없으면 오른쪽 아래 작은 창.
 function Dock({ current, slot, frame }) {
-  const { volume, setVolume, stop, queue, next, prev } = useThemeSong()
+  const { volume, setVolume, stop, queue, next, prev, sizes } = useThemeSong()
   const [place, setPlace] = useState(null)
 
   // 자리 위치를 따라간다(그림이 늦게 떠서 글이 밀리는 경우도 있어서 매 프레임 확인한다).
@@ -169,7 +188,7 @@ function Dock({ current, slot, frame }) {
   const inPage = Boolean(slot && place)
   const style = inPage
     ? { top: place.top, left: place.left, width: place.width, height: place.height }
-    : undefined
+    : { width: sizes.mini }
   return (
     <div className={inPage ? 'song-dock in-page' : 'song-dock mini'} style={{ ...style, '--hero': current.hero, '--hero-ink': current.heroInk }} role={inPage ? undefined : 'region'} aria-label={inPage ? undefined : '재생 중인 테마곡'}>
       {!inPage && (
@@ -199,7 +218,61 @@ function Dock({ current, slot, frame }) {
         allowFullScreen
       />
       {!inPage && <VolumeBar volume={volume} onChange={setVolume} />}
+      <ResizeHandle kind={inPage ? 'page' : 'mini'} slot={slot} />
     </div>
+  )
+}
+
+// 영상 크기 손잡이. 프로필에서는 영상 오른쪽 아래, 작은 창에서는 창 왼쪽 위(창이 화면 오른쪽 아래에 붙어 있어서).
+// 끄는 동안에는 유튜브 화면이 마우스를 가로채지 않게 body에 song-resizing을 단다.
+function ResizeHandle({ kind, slot }) {
+  const { sizes, setSongWidth } = useThemeSong()
+  const maxWidth = () => (kind === 'page'
+    ? (slot?.closest('.page, main')?.getBoundingClientRect().width || window.innerWidth)
+    : window.innerWidth - 32)
+  const clamp = (w) => Math.max(settings.themeSongMinWidth, Math.min(maxWidth(), w))
+  const onPointerDown = (e) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = kind === 'page' ? (slot?.getBoundingClientRect().width || sizes.page) : sizes.mini
+    const sign = kind === 'page' ? 1 : -1
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    document.body.classList.add('song-resizing')
+    const move = (ev) => setSongWidth(kind, clamp(startW + sign * (ev.clientX - startX)))
+    const up = () => {
+      document.body.classList.remove('song-resizing')
+      // 프로필 글 칸이 더 넓어지지 못해 실제로는 덜 커졌으면 실제 폭으로 기억한다
+      if (kind === 'page' && slot) setSongWidth(kind, clamp(slot.getBoundingClientRect().width))
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
+  // 키보드: 화살표로 20px씩
+  const onKeyDown = (e) => {
+    const d = { ArrowRight: 20, ArrowUp: 20, ArrowLeft: -20, ArrowDown: -20 }[e.key]
+    if (!d) return
+    e.preventDefault()
+    const now = kind === 'page' ? (slot?.getBoundingClientRect().width || sizes.page) : sizes.mini
+    setSongWidth(kind, clamp(now + d))
+  }
+  return (
+    <span
+      className={`song-dock-resize ${kind}`}
+      role="slider"
+      tabIndex={0}
+      aria-label="영상 크기"
+      aria-valuemin={settings.themeSongMinWidth}
+      aria-valuemax={Math.round(maxWidth())}
+      aria-valuenow={kind === 'page' ? sizes.page : sizes.mini}
+      title="끌어서 영상 크기 바꾸기"
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+    />
   )
 }
 

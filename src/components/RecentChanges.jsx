@@ -8,7 +8,7 @@ import world from '../lib/world.js'
 import settings from '../data/settings.json'
 import siteNews from '../data/siteNews.json'
 
-// 홈의 세 상자: 맨 위 "논의 중인 제안", 그 아래 "새 기능"(사이트 소식), 맨 아래 "최근 편집"(최근 며칠 동안의 캐릭터·사건 편집).
+// 홈의 "최근 활동": 논의 중인 제안, 새 기능(사이트 소식), 최근 편집(캐릭터·사건)을 한 목록으로 최신순.
 // 편집은 저장하면 바로 나오고, 진이 검증함을 누르면 "반영됨"이 된다. 제안은 반영됨(accepted)이면 "반영됨".
 // 거절된 제안은 넣지 않는다. 기간과 처음 보이는 줄 수는 src/data/settings.json에서 읽는다.
 
@@ -72,7 +72,6 @@ export default function RecentChanges() {
   const [proposalItems, setProposalItems] = useState(null)
   const [failed, setFailed] = useState(false)
   const [showAll, setShowAll] = useState(false)
-  const [showAllProposals, setShowAllProposals] = useState(false)
 
   useEffect(() => {
     if (!supabase) {
@@ -165,59 +164,32 @@ export default function RecentChanges() {
     }
   }, [])
 
-  const news = newsRows(new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000).toISOString()) // 파일이 이미 최신순
-  const shown = items && !showAll ? items.slice(0, INITIAL_ROWS) : items || []
+  const news = newsRows(new Date(Date.now() - DAYS * 24 * 60 * 60 * 1000).toISOString())
+    .map((it) => ({ ...it, who: '', label: '새 기능: ' + it.label.replace(/^새 기능:\s*/, '') }))
+  const proposals = (proposalItems || []).map((it) => ({ ...it, label: '제안: ' + it.label }))
+  // 제안·새 기능·편집을 한 목록으로 합쳐 최신순으로 둔다.
+  const all = items === null ? null : [...proposals, ...news, ...items].sort((a, b) => (a.at < b.at ? 1 : -1))
+  const shown = all && !showAll ? all.slice(0, INITIAL_ROWS) : all || []
 
   return (
-    <>
-    <section className="recent" aria-label="논의 중인 제안">
-      <div className="recent-head">
-        <h2 className="recent-title">논의 중인 제안</h2>
-        <Link className="recent-go" to="/proposals">제안하러 가기 →</Link>
+    <section className="home-card home-recent" aria-label="최근 활동">
+      <div className="home-card-head">
+        <h2 className="home-card-title">최근 활동</h2>
+        <span className="home-card-note" title="마지막 배포">{fullDateTime(world.generatedAt)} 배포</span>
       </div>
-      {proposalItems === null && <p className="muted">불러오는 중…</p>}
-      {proposalItems && failed && <p className="muted">기록을 불러오지 못했습니다.</p>}
-      {proposalItems && !failed && proposalItems.length === 0 && <p className="muted">지금 논의 중인 제안이 없습니다.</p>}
-      {proposalItems && proposalItems.length > 0 && (
-        <ul className="recent-list">
-          {(showAllProposals ? proposalItems : proposalItems.slice(0, INITIAL_ROWS)).map((it) => <Row key={it.key} it={it} />)}
-        </ul>
-      )}
-      {proposalItems && proposalItems.length > INITIAL_ROWS && (
-        <button type="button" className="recent-more" onClick={() => setShowAllProposals((v) => !v)}>
-          {showAllProposals ? '접기' : `더 보기 (${proposalItems.length - INITIAL_ROWS})`}
-        </button>
-      )}
-    </section>
-    <section className="recent" aria-label="새 기능">
-      <div className="recent-head">
-        <h2 className="recent-title">새 기능</h2>
-        <span className="recent-deploy">마지막 배포 {fullDateTime(world.generatedAt)}</span>
-      </div>
-      {news.length === 0 ? <p className="muted">최근 {DAYS}일 동안 새 기능이 없습니다.</p> : (
-        <ul className="recent-list">
-          {news.map((it) => <Row key={it.key} it={{ ...it, who: '', applied: null, label: it.label.replace(/^새 기능:\s*/, '') }} />)}
-        </ul>
-      )}
-    </section>
-    <section className="recent" aria-label="최근 편집">
-      <div className="recent-head">
-        <h2 className="recent-title">최근 편집</h2>
-      </div>
-      {items === null && <p className="muted">불러오는 중…</p>}
-      {items && failed && <p className="muted">기록을 불러오지 못했습니다.</p>}
-      {items && !failed && items.length === 0 && <p className="muted">최근 {DAYS}일 동안 바뀐 것이 없습니다.</p>}
+      {all === null && <p className="muted">불러오는 중…</p>}
+      {all && failed && <p className="muted">기록을 불러오지 못했습니다.</p>}
+      {all && !failed && all.length === 0 && <p className="muted">최근 {DAYS}일 동안 바뀐 것이 없습니다.</p>}
       {shown.length > 0 && (
         <ul className="recent-list">
           {shown.map((it) => <Row key={it.key} it={it} />)}
         </ul>
       )}
-      {items && items.length > INITIAL_ROWS && (
+      {all && all.length > INITIAL_ROWS && (
         <button type="button" className="recent-more" onClick={() => setShowAll((v) => !v)}>
-          {showAll ? '접기' : `더 보기 (${items.length - INITIAL_ROWS})`}
+          {showAll ? '접기' : `더 보기 (${all.length - INITIAL_ROWS})`}
         </button>
       )}
     </section>
-    </>
   )
 }

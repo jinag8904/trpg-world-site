@@ -23,7 +23,6 @@ export default function AccountPage() {
       <h1 className="page-title" data-wm="ACCOUNT">{member ? '내 정보' : '로그인'}</h1>
       {!supabase && <Notice title="창고를 연결한 뒤에 열립니다">지금은 구경만 할 수 있습니다.</Notice>}
       {supabase && !ready && <p className="muted">확인하는 중…</p>}
-      {supabase && ready && !member && back && <p className="muted">로그인을 마치면 보던 페이지로 돌아갑니다.</p>}
       {supabase && ready && !session && <LoginOrSignup />}
       {supabase && ready && session && !member && <JoinForm />}
       {supabase && ready && session && member && <Profile isAdmin={isAdmin} />}

@@ -5,16 +5,22 @@ import settings from '../data/settings.json'
 import videoTitles from '../data/videoTitles.json'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
 import { useThemeSong, VolumeBar } from '../lib/themeSong.jsx'
+import { useAuth } from '../lib/auth.jsx'
+import { usePlaylists } from '../lib/playlists.js'
+import PlaylistLibrary from '../components/PlaylistLibrary.jsx'
+import PlaylistEditor from '../components/PlaylistEditor.jsx'
 
 // 테마곡 플레이리스트 (2026-12-12 진이 정함)
 // - 묶음: 전체, 세력별(인물 소속으로 자동), 무리별(세계관 폴더 playlists.md). 곡이 없는 묶음은 숨긴다.
 // - 곡 이름에 settings.playlistExcludeWords의 낱말(처음 값: cv, 전투)이 들어간 곡은 뺀다(보이스·전투곡).
 // - 목록에는 배포 때 가져온 유튜브 영상 제목을 쓴다(파일의 곡 이름 '테마1' 등보다 먼저, 2026-12-13 진이 정함). 제목을 못 가져온 곡만 파일 이름이나 번호.
+// - 보관함(2026-12-19): 왼쪽에 전체 / 세력 / 무리 / 창작자(자동, 공개) / 재생목록(친구들이 만든 것, 공개·나만 보기).
 // - 곡이 끝나면 다음 곡. [순서대로]·[섞어 듣기]는 고른 묶음 안에서 돈다. 마지막 곡 뒤는 [반복]에 따른다.
 const EXCLUDE = (Array.isArray(settings.playlistExcludeWords) ? settings.playlistExcludeWords : ['cv', '전투'])
   .map((w) => String(w).trim().toLowerCase())
   .filter(Boolean)
 const HERO_DEFAULT = '#e0473c'
+const AUTO_COLOR = '#e0a84e' // 전체·창작자 자동 재생목록 색 (사이트 금색)
 
 const isExcluded = (song) => {
   const title = String(song.title || '').toLowerCase()
@@ -57,6 +63,7 @@ function tracksOf(c) {
     .map(({ song, index }) => ({
       key: `${c.slug}-${index}`,
       slug: c.slug,
+      videoId: song.videoId,
       name: c.name,
       songs,
       index,
@@ -97,27 +104,69 @@ export default function PlaylistPage() {
     return () => { alive = false }
   }, [characters])
 
-  const groups = useMemo(() => {
+  const { userId, member, members, isAdmin, nameOf } = useAuth()
+  const { list: playlists, save, remove } = usePlaylists()
+  const [editor, setEditor] = useState(null) // null | { initial }
+
+  const { sections, groups } = useMemo(() => {
     const bySlug = Object.fromEntries(characters.map((c) => [c.slug, c]))
-    const all = { id: 'all', label: '전체', tracks: characters.flatMap(tracksOf) }
+    const allTracks = characters.flatMap(tracksOf)
+    const all = { id: 'all', label: '전체', color: AUTO_COLOR, tracks: allTracks }
     const factionGroups = world.factions.map((f) => ({
       id: `faction:${f.name}`,
       label: f.name.replace(/^유파:\s*/, ''),
+      color: colorForAffiliation(f.name)?.colors.stroke || AUTO_COLOR,
       tracks: factionMembers(f, characters).flatMap(tracksOf),
-    }))
+    })).filter((g) => g.tracks.length > 0)
     const crowdGroups = (world.playlistGroups || []).map((g) => ({
       id: `group:${g.name}`,
       label: g.name,
+      color: AUTO_COLOR,
       tracks: g.slugs.map((s) => bySlug[s]).filter(Boolean).flatMap(tracksOf),
-    }))
-    return [all, ...factionGroups, ...crowdGroups].filter((g) => g.tracks.length > 0)
+    })).filter((g) => g.tracks.length > 0)
+    // 창작자별 자동 재생목록: 인물 파일의 창작자로 묶는다. 이름은 사이트 닉네임이 있으면 그것.
+    const creatorNames = [...new Set(characters.map((c) => c.creatorName).filter(Boolean))]
+    const creatorGroups = creatorNames.map((name) => ({
+      id: `creator:${name}`,
+      label: members.find((m) => m.creator_name === name)?.display_name || name,
+      color: AUTO_COLOR,
+      tracks: characters.filter((c) => c.creatorName === name).flatMap(tracksOf),
+    })).filter((g) => g.tracks.length > 0)
+    // 친구들이 만든 재생목록. 찾을 수 없는 곡(인물 파일에서 빠진 곡)은 경고를 남기고 건너뛴다.
+    const byTrack = new Map(allTracks.map((t) => [`${t.slug}|${t.videoId}`, t]))
+    const userGroups = (playlists || []).map((pl) => {
+      const tracks = pl.tracks.map((t) => {
+        const hit = byTrack.get(`${t.slug}|${t.videoId}`)
+        if (!hit) console.warn('[Playlist] 재생목록의 곡을 찾지 못했어요:', pl.title, t)
+        return hit
+      }).filter(Boolean)
+      const mine = pl.ownerId === userId
+      return {
+        id: `list:${pl.id}`,
+        label: pl.title,
+        sub: [mine ? '내 재생목록' : nameOf(pl.ownerId), !pl.isPublic && '나만 보기'].filter(Boolean).join(' · '),
+        color: pl.color,
+        tracks,
+        playlist: pl,
+        editable: mine || isAdmin,
+      }
+    }).filter((g) => g.tracks.length > 0 || g.editable)
+    const sections = [
+      { title: '', items: [all] },
+      { title: '세력', items: factionGroups },
+      { title: '무리', items: crowdGroups },
+      { title: '창작자', items: creatorGroups },
+      { title: '재생목록', items: userGroups },
+    ].filter((sec) => sec.items.length > 0)
+    return { sections, groups: sections.flatMap((sec) => sec.items) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- titleTick: 새로 받은 영상 제목(liveTitles)을 넣으려고 다시 만든다
-  }, [characters, titleTick])
+  }, [characters, titleTick, playlists, members, userId, isAdmin, nameOf])
 
   const [groupId, setGroupId] = useState('all')
   const group = groups.find((g) => g.id === groupId) || groups[0]
   const playingKey = current ? `${current.slug}-${current.index}` : ''
   const playingThis = Boolean(queue && group && queue.id.startsWith(`${group.id}|`))
+  const allTracks = groups[0]?.id === 'all' ? groups[0].tracks : []
 
   if (!group) {
     return (
@@ -131,59 +180,92 @@ export default function PlaylistPage() {
   const playInOrder = (pos = 0) => playQueue(`${group.id}|order`, group.tracks, pos)
   const playShuffled = () => playQueue(`${group.id}|shuffle`, shuffled(group.tracks), 0)
 
+  const onSave = async (p) => {
+    const res = await save(p)
+    if (res.id) {
+      setEditor(null)
+      setGroupId(`list:${res.id}`)
+    }
+    return res
+  }
+  const onDelete = async () => {
+    const res = await remove(editor?.initial?.id)
+    if (!res.error) {
+      setEditor(null)
+      setGroupId('all')
+    }
+    return res
+  }
+
   return (
     <section className="page playlist-page">
       <h1>테마곡</h1>
-      <p className="muted">인물들의 테마곡을 이어서 듣습니다. 다른 페이지로 넘어가도 계속 재생돼요.</p>
 
-      <div className="playlist-groups" role="tablist" aria-label="묶음">
-        {groups.map((g) => (
-          <button key={g.id} type="button" role="tab" aria-selected={g.id === group.id} className={g.id === group.id ? 'is-on' : ''} onClick={() => setGroupId(g.id)}>
-            {g.label} <span className="playlist-count">{g.tracks.length}</span>
-          </button>
-        ))}
-      </div>
+      <div className="pl-layout">
+        <PlaylistLibrary
+          sections={sections}
+          current={group}
+          onPick={setGroupId}
+          canCreate={Boolean(member)}
+          onCreate={() => setEditor({ initial: null })}
+        />
 
-      <div className="playlist-controls">
-        <button type="button" className="playlist-play" onClick={() => playInOrder(0)} aria-label="처음부터 순서대로 듣기">
-          <Icon name="play" />
-        </button>
-        <div className="playlist-heading">
-          <strong>{group.label}</strong>
-          <span>{group.tracks.length}곡</span>
-        </div>
-        <button type="button" className="playlist-icon" onClick={playShuffled} aria-label="섞어 듣기" title="섞어 듣기">
-          <Icon name="shuffle" />
-        </button>
-        <button type="button" className={repeat ? 'playlist-icon is-on' : 'playlist-icon'} aria-pressed={repeat} onClick={() => setRepeat(!repeat)} aria-label={repeat ? '반복 켜짐' : '반복 꺼짐'} title={repeat ? '반복 켜짐' : '반복 꺼짐'}>
-          <Icon name="repeat" />
-        </button>
-        {playingThis && (
-          <button type="button" className="playlist-icon" onClick={stop} aria-label="멈추기" title="멈추기">
-            <Icon name="stop" />
-          </button>
-        )}
-        <VolumeBar volume={volume} onChange={setVolume} />
-      </div>
-
-      <ol className="playlist-list">
-        {group.tracks.map((t, i) => {
-          const on = t.key === playingKey
-          return (
-            <li key={t.key} className={on ? 'is-playing' : undefined} style={{ '--hero': t.hero }}>
-              <button type="button" className="playlist-track" onClick={() => playInOrder(i)} aria-current={on || undefined}>
-                <span className="playlist-num" aria-hidden="true">{on ? <span className="playlist-eq"><i /><i /><i /></span> : i + 1}</span>
-                <Avatar character={t.character} />
-                <span className="playlist-text">
-                  <span className="playlist-name">{t.name}</span>
-                  <span className="playlist-title">{t.label}</span>
-                </span>
+        <div className="pl-main" style={{ '--pl-color': group.color }}>
+          <div className="playlist-controls">
+            <button type="button" className="playlist-play" onClick={() => playInOrder(0)} aria-label="처음부터 순서대로 듣기" disabled={group.tracks.length === 0}>
+              <Icon name="play" />
+            </button>
+            <div className="playlist-heading">
+              <strong>{group.label}</strong>
+              <span>{[group.sub, `${group.tracks.length}곡`].filter(Boolean).join(' · ')}</span>
+            </div>
+            {group.editable && (
+              <button type="button" className="pl-edit" onClick={() => setEditor({ initial: group.playlist })}>편집</button>
+            )}
+            <button type="button" className="playlist-icon" onClick={playShuffled} aria-label="섞어 듣기" title="섞어 듣기" disabled={group.tracks.length === 0}>
+              <Icon name="shuffle" />
+            </button>
+            <button type="button" className={repeat ? 'playlist-icon is-on' : 'playlist-icon'} aria-pressed={repeat} onClick={() => setRepeat(!repeat)} aria-label={repeat ? '반복 켜짐' : '반복 꺼짐'} title={repeat ? '반복 켜짐' : '반복 꺼짐'}>
+              <Icon name="repeat" />
+            </button>
+            {playingThis && (
+              <button type="button" className="playlist-icon" onClick={stop} aria-label="멈추기" title="멈추기">
+                <Icon name="stop" />
               </button>
-              <Link className="playlist-profile" to={`/characters/${t.slug}`} aria-label={`${t.name} 프로필`}>프로필</Link>
-            </li>
-          )
-        })}
-      </ol>
+            )}
+            <VolumeBar volume={volume} onChange={setVolume} />
+          </div>
+
+          {group.tracks.length === 0 && <p className="muted">아직 곡이 없어요. [편집]에서 곡을 넣어 주세요.</p>}
+          <ol className="playlist-list">
+            {group.tracks.map((t, i) => {
+              const on = t.key === playingKey
+              return (
+                <li key={t.key} className={on ? 'is-playing' : undefined} style={{ '--hero': t.hero }}>
+                  <button type="button" className="playlist-track" onClick={() => playInOrder(i)} aria-current={on || undefined}>
+                    <span className="playlist-num" aria-hidden="true">{on ? <span className="playlist-eq"><i /><i /><i /></span> : i + 1}</span>
+                    <Avatar character={t.character} />
+                    <span className="playlist-text">
+                      <span className="playlist-name">{t.name}</span>
+                      <span className="playlist-title">{t.label}</span>
+                    </span>
+                  </button>
+                  <Link className="playlist-profile" to={`/characters/${t.slug}`} aria-label={`${t.name} 프로필`}>프로필</Link>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+      </div>
+
+      <PlaylistEditor
+        open={Boolean(editor)}
+        initial={editor?.initial || null}
+        allTracks={allTracks}
+        onSave={onSave}
+        onDelete={onDelete}
+        onClose={() => setEditor(null)}
+      />
     </section>
   )
 }
