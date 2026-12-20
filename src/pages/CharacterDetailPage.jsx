@@ -347,7 +347,7 @@ function CharacterPager({ slug, allCharacters, editing }) {
       <span className="char-pager-arrow" aria-hidden="true">{dir === 'prev' ? '‹' : '›'}</span>
       <span className="char-pager-peek" aria-hidden="true">
         <span className={c.illustration ? 'char-pager-face' : 'char-pager-face is-placeholder'}>
-          <img src={imageSrc(c.illustrationSmall || c.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => c.illustration && centerOnFace(e.currentTarget, c.illustrationFace)} />
+          <img key={c.slug} src={imageSrc(c.illustrationSmall || c.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => c.illustration && centerOnFace(e.currentTarget, c.illustrationFace)} />
         </span>
         <span className="char-pager-name">{shortNameOf(c)}</span>
       </span>

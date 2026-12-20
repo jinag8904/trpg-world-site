@@ -178,7 +178,10 @@ export const imageSrc = (pathOrUrl) => (/^https?:/i.test(pathOrUrl) ? pathOrUrl 
 // - 틀 크기가 있으면: 틀 한 변이 칸에 꽉 차게 그림을 키우고 틀을 가운데에 둔다. 칸 밖은 부모가 잘라 낸다(overflow: hidden).
 //   크기·자리는 칸에 대한 %로 적어서, 칸 크기가 바뀌어도 맞는다. 그림 가장자리 밖이 보이지 않게 자리를 막는다.
 export function centerOnFace(img, face) {
-  if (!img || !face) return
+  if (!img) return
+  // 같은 img에 다른 인물 그림이 들어오면(관계 그림에서 가운데 인물 바꾸기 등) 앞 인물의 확대 값이 남아 계속 커진다. 먼저 지운다.
+  for (const k of ['width', 'height', 'maxWidth', 'objectFit', 'marginLeft', 'marginTop', 'objectPosition']) img.style[k] = ''
+  if (!face) return
   const [fx, fy, fs] = face.split(' ').map((v) => parseFloat(v) / 100)
   const bw = img.clientWidth
   const bh = img.clientHeight

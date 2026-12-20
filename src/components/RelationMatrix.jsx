@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { characterForLabel, colorForAffiliation, imageSrc, centerOnFace, shortNameOf } from '../lib/world.js'
 
 // 관계도 표(전체 모양). 왼쪽 줄의 사람이 위쪽 줄의 사람을 보는 관계를 칸 색으로 칠한다.
@@ -29,7 +30,7 @@ export function RelFace({ character, className = 'rel-face' }) {
   const art = character?.illustrationSmall || character?.illustration
   return (
     <span className={art ? className : `${className} is-placeholder`} style={{ '--face-color': personColor(character) }} aria-hidden="true">
-      <img src={imageSrc(art || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => art && centerOnFace(e.currentTarget, character.illustrationFace)} />
+      <img key={art || 'none'} src={imageSrc(art || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => art && centerOnFace(e.currentTarget, character.illustrationFace)} />
     </span>
   )
 }
@@ -120,10 +121,12 @@ export default function RelationMatrix({ graph, only = null, onPick }) {
           })}
         </tbody>
       </table>
-      {tip && (
-        <div className="rm-tip" style={{ left: tip.x + 12, top: tip.y + 12 }}>
+      {/* 말풍선은 body에 그린다: 페이지가 나타나는 움직임(transform) 때문에 화면 기준 위치가 어긋나지 않게 */}
+      {tip && createPortal(
+        <div className="rm-tip" style={tip.x > window.innerWidth / 2 ? { right: window.innerWidth - tip.x + 12, top: tip.y + 12 } : { left: tip.x + 12, top: tip.y + 12 }}>
           {tip.text}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

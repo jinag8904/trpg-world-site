@@ -2342,6 +2342,9 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 /* PC 왼쪽 메뉴 열고 닫기 (12-19): 닫으면 메뉴가 사라지고 왼쪽 위에 여는 단추만 남는다 */
 .shell { --side-w: 228px; }
 .shell.side-closed { --side-w: 0px; }
+/* 이전·다음 화살표는 body에 그려서 .shell의 값을 못 물려받는다. body에도 같은 값을 둔다 */
+body { --side-w: 228px; }
+body:has(.shell.side-closed) { --side-w: 0px; }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 22px; }
 .side-head .side-brand { padding-bottom: 0; }
 .side-close, .side-open { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
