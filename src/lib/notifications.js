@@ -39,6 +39,13 @@ const POLL_MS = 60 * 1000
 // 날짜만 있는 소식은 그날 한국 시간 낮 12시로 둔다(최근 활동과 같게)
 const newsTime = (n) => new Date(`${n.date}T12:00:00+09:00`).getTime()
 
+// '본 때'로 적을 시각: 지금과 가장 최근 소식 시각 중 늦은 쪽.
+// 소식은 그날 낮 12시로 치므로, 오전에 보면 지금이 소식보다 앞서 계속 새것으로 남던 문제를 막는다(2026-12-21).
+function seenNow() {
+  const latest = Array.isArray(siteNews) ? Math.max(0, ...siteNews.filter((n) => n?.date).map(newsTime).filter(Number.isFinite)) : 0
+  return new Date(Math.max(Date.now(), latest)).toISOString()
+}
+
 function newsItems(seenAt) {
   if (!Array.isArray(siteNews)) {
     console.warn('[알림] siteNews.json이 목록이 아닙니다')
@@ -70,7 +77,7 @@ export function useNotifications() {
     // 처음 오면(본 때가 없으면) 지난 소식은 모두 본 것으로 치고, 지금부터 올라오는 소식만 새것으로 알린다
     let seenAt = p.data?.news_seen_at
     if (!p.error && !seenAt) {
-      seenAt = new Date().toISOString()
+      seenAt = seenNow()
       const { error } = await supabase.from('user_prefs').upsert({ user_id: userId, news_seen_at: seenAt })
       if (error) console.warn('[알림] 새 기능을 본 때를 처음 저장하지 못했어요:', error)
     }
@@ -100,7 +107,7 @@ export function useNotifications() {
     if (!supabase || !userId) return
     const [r, u] = await Promise.all([
       supabase.rpc('mark_notifications_read', { p_keep_days: KEEP_DAYS }),
-      supabase.from('user_prefs').upsert({ user_id: userId, news_seen_at: new Date().toISOString() }),
+      supabase.from('user_prefs').upsert({ user_id: userId, news_seen_at: seenNow() }),
     ])
     if (r.error) console.warn('[알림] 읽음으로 바꾸지 못했어요:', r.error)
     if (u.error) console.warn('[알림] 새 기능을 본 때를 저장하지 못했어요:', u.error)

@@ -1757,7 +1757,9 @@ a.recent-row:hover .recent-label { color: var(--accent); }
 .ev-row-label { color: var(--muted); font-size: 13px; font-weight: 600; padding-top: 1px; }
 .ev-row-body { min-width: 0; color: var(--fg); }
 .ev-row-body .md.inline p { margin: 0; }
-.ev-row-sub { margin-top: 6px; padding-left: 12px; border-left: 1px solid var(--line); color: var(--soft); font-size: 13.5px; }
+/* 줄을 바꿔 쓴 줄도 들여 쓰지 않고 첫 줄과 같은 자리·같은 글씨로 (2026-12-21) */
+.ev-row-sub { margin-top: 4px; }
+.ev-row-sub:first-child { margin-top: 0; }
 .ev-row-sub ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ev-row-sub ul ul { margin-top: 4px; padding-left: 12px; border-left: 1px solid var(--line); }
 .ev-row-sub p { margin: 0; }
@@ -2231,7 +2233,7 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .rel-bubble-text { font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--strong); }
 .rel-bubble-text .md.inline p { margin: 0; }
 
-/* 사건 상세: 공문서(사건 기록부) 모양. 빛바랜 종이, 표 칸. 편집 중에는 이 모양을 끈다. */
+/* 사건 상세: 공문서(사건 기록부) 모양. 빛바랜 종이, 표 칸. 편집 중에도 같은 모양(2026-12-21). */
 .ev-detail.ev-doc {
   --paper: #e9e4d8; --ink: #1d1b17; --ink-soft: #5a554b; --cell: #d9d2c3; --rule: #b9b09d;
   margin-top: 28px; padding: 30px 36px 30px !important;
@@ -2252,7 +2254,7 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 .ev-doc .ev-row-body { padding: 9px 12px; color: var(--ink); }
 .ev-doc .ev-row.empty .ev-row-label { opacity: 1; }
 .ev-doc .ev-row-empty { color: var(--ink-soft); opacity: 0.7; }
-.ev-doc .ev-row-sub { color: var(--ink-soft); border-left-color: var(--rule); }
+.ev-doc .ev-row-sub ul ul { border-left-color: var(--rule); }
 .ev-doc .md a { color: #7a1d17; }
 .ev-doc .ev-chip, .ev-doc .ev-detail .ev-chip { color: var(--ink); border-color: var(--rule); background: none; }
 .ev-doc .ev-chip:hover { border-color: var(--ink); color: var(--ink); }
@@ -2902,3 +2904,45 @@ span.school-hex-node { cursor: default; }
 @media (max-width: 899px) {
   .push-prompt { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* 사건 편집도 문서 모양 안에서 (2026-12-21): 입력 칸은 종이 위 흰 칸, 글씨는 먹색 */
+.ev-doc .ev-editor textarea, .ev-doc .ev-editor input[type="text"] { background: #f6f3ec; color: var(--ink); border-color: var(--rule); border-radius: 3px; }
+.ev-doc .ev-editor textarea:focus, .ev-doc .ev-editor input[type="text"]:focus { border-color: var(--ink); }
+.ev-doc .ev-editor textarea::placeholder, .ev-doc .ev-editor input::placeholder { color: var(--ink-soft); opacity: 0.7; }
+.ev-doc .ev-editor .ev-row-label { padding-top: 15px; }
+.ev-doc .ev-edit-sub { color: var(--ink-soft); }
+.ev-doc .ev-edit-sub small, .ev-doc .ev-edit-help { color: var(--ink-soft); }
+.ev-doc .ev-editor .button, .ev-doc .char-edit-bar .button { background: none; color: var(--ink); border: 1px solid var(--rule); }
+.ev-doc .ev-editor .button:hover, .ev-doc .char-edit-bar .button:hover { border-color: var(--ink); }
+.ev-doc .char-edit-bar .button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.ev-doc .ev-editor .link-button, .ev-doc .char-remove .link-button { color: #7a1d17; }
+.ev-doc .ev-chip-move, .ev-doc .ev-chip-x { color: var(--ink-soft); }
+.ev-doc .char-edit-bar-note, .ev-doc .char-remove-note { color: var(--ink-soft); }
+.ev-doc .form-error { color: #a3221a; }
+.ev-doc .char-edit-bar { background: color-mix(in srgb, var(--paper) 92%, transparent); border-color: var(--rule); box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.35); }
+.ev-doc .char-remove { border-top-color: var(--rule); }
+.ev-doc .ev-editor .ev-row { align-items: stretch; }
+/* 표 테두리는 칸 줄에만 두어, 아래 저장 단추 줄을 표 밖에 둔다 */
+.ev-doc .ev-rest.ev-editor { border: 0; }
+.ev-doc .ev-editor > .ev-row { border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
+.ev-doc .ev-editor > .ev-row:first-child { border-top: 1px solid var(--rule); }
+
+/* 사건 편집: 관련 인물 이름표 끌어서 옮기기 (src/components/EventEditor.jsx useChipDrag) */
+.ev-edit-cast .ev-cast > li { touch-action: none; }
+.ev-chip-drag { cursor: grab; user-select: none; }
+.ev-edit-cast .ev-cast > li.is-dragging { position: relative; z-index: 3; }
+.ev-edit-cast .ev-cast > li.is-dragging .ev-chip-drag { cursor: grabbing; box-shadow: 0 8px 18px -6px rgb(0 0 0 / 0.4); background: var(--bg); }
+.ev-doc .ev-edit-cast .ev-cast > li.is-dragging .ev-chip-drag { background: var(--paper); border-color: var(--ink); }
+
+/* 사건 관련 인물: PC 줄과 NPC 줄 (2026-12-21) */
+.ev-cast-tag { flex: none; min-width: 30px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
+.ev-doc .ev-cast-tag { color: var(--ink-soft); }
+.ev-cast-npc { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+.ev-cast-npc .ev-cast-tag { padding-top: 4px; }
+.ev-cast-group { display: flex; align-items: flex-start; gap: 8px; }
+.ev-cast-group .ev-cast-tag { padding-top: 6px; }
+.ev-cast-group .ev-cast { flex: 1; min-height: 30px; padding: 3px; border: 1px dashed transparent; border-radius: 6px; }
+.ev-cast-group .ev-cast:has(.ev-cast-empty) { border-color: var(--line); }
+.ev-doc .ev-cast-group .ev-cast:has(.ev-cast-empty) { border-color: var(--rule); }
+.ev-cast-empty { font-size: 12px; color: var(--muted); padding: 3px 4px; }
+.ev-doc .ev-cast-empty { color: var(--ink-soft); opacity: 0.8; }

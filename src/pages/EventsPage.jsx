@@ -9,7 +9,7 @@ import EventOrderEditor from '../components/EventOrderEditor.jsx'
 import { EditDot } from '../components/CharacterEditor.jsx'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../lib/auth.jsx'
-import { EVENT_FIELDS, fieldLabel, useEventEdits, editedEvent, splitValue, splitMissions } from '../lib/eventEdits.js'
+import { EVENT_FIELDS, fieldLabel, useEventEdits, editedEvent, splitValue, splitMissions, splitCast } from '../lib/eventEdits.js'
 import { ORDER_TITLE, HISTORY_TITLE, parseOrder, parseLinks, isHistoryEvent } from '../lib/siteEvents.js'
 
 const FILE = 'timeline.md'
@@ -151,7 +151,7 @@ function EventCard({ number, title, note, history, edits, onClose }) {
   const nameOf = (t) => editedEvent(t, edits.byTitle[t]).values['이름'] || t
   const onSaved = async () => { await edits.reload(); setEditing(false) }
   return (
-    <article className={editing ? 'ev-card ev-detail' : 'ev-card ev-detail ev-doc'}>
+    <article className={editing ? 'ev-card ev-detail ev-doc ev-doc-editing' : 'ev-card ev-detail ev-doc'}>
       {/* 공문서 머리: 기록부 이름과 문서 번호(연표 사건만) */}
       <div className="ev-doc-top">
         <span className="ev-doc-org">통합세계 · 사건 기록부</span>
@@ -189,7 +189,7 @@ function EventFields({ values, dotKeys }) {
             <span className="ev-row-label">{fieldLabel(key, values['출처'])}{dotKeys.has(key) && <EditDot />}</span>
             <div className="ev-row-body">
               {empty ? <span className="ev-row-empty">비어 있음</span>
-                : key === '관련 인물' ? <CastChips text={f.head} />
+                : key === '관련 인물' ? <CastField value={values[key]} />
                 : key === '사명' && /시노비가미/.test(values['출처'] || '') && splitMissions(values[key]).people.length > 0 ? <MissionCards value={values[key]} />
                 // 요약: 줄을 바꿔도 들여 쓰지 않고 같은 높이로 한 줄씩
                 : key === '요약' ? [f.head, ...f.children.map((l) => l.replace(/^\s*-\s+/, ''))].filter(Boolean).map((l, i) => (
@@ -253,11 +253,27 @@ function MissionCard({ person }) {
   )
 }
 
+// 관련 인물 칸: 첫 줄은 PC, 그 아래 줄은 앞에 작은 'NPC' 글자를 단 NPC (2026-12-21)
+function CastField({ value }) {
+  const { pc, npc } = splitCast(value)
+  return (
+    <>
+      {pc && <CastChips text={pc} label="PC" />}
+      {npc && (
+        <div className="ev-cast-npc">
+          <span className="ev-cast-tag">NPC</span>
+          <CastChips text={npc} label="NPC" />
+        </div>
+      )}
+    </>
+  )
+}
+
 // 관련 인물 줄: 인물 파일 링크는 세력색 점이 달린 버튼, 링크 없는 이름(NPC 등)은 점 없는 이름표.
-function CastChips({ text }) {
+function CastChips({ text, label = '관련 인물' }) {
   const parts = text.split(/,\s*/).map((t) => t.trim()).filter(Boolean)
   return (
-    <ul className="ev-cast" aria-label="관련 인물">
+    <ul className="ev-cast" aria-label={label}>
       {parts.map((t, i) => {
         const m = /^\[([^\]]+)\]\(characters\/([^)#]+)\.md/.exec(t)
         const c = m && characterBySlug(m[2])

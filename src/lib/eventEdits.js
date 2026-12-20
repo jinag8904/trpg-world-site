@@ -38,6 +38,21 @@ export function splitValue(value) {
   return { head: head.trim(), children: children.filter((l) => l.trim()) }
 }
 
+// 관련 인물 칸 값 → { pc, npc, rest } (2026-12-21)
+// 첫 줄은 PC(쉼표로 나눈 이름·링크), 바로 아래 "- NPC: …" 줄은 NPC, 나머지 아래 줄은 rest에 그대로 둔다.
+const NPC_LINE = /^-\s*NPC:\s*(.*)$/
+export function splitCast(value) {
+  const { head, children } = splitValue(value)
+  let npc = ''
+  const rest = []
+  for (const l of children) {
+    const m = NPC_LINE.exec(l.trim())
+    if (m && !npc) npc = m[1].trim()
+    else rest.push(l)
+  }
+  return { pc: head, npc, rest }
+}
+
 // 사명 칸 값 → { head, free, people }
 // "- 이름: 사명" 줄은 그 인물의 (공개) 사명, 바로 아래 "  - 비밀: …" 줄은 그 인물의 비밀 사명.
 // 나머지 줄(이름 없는 줄, 인물 줄 아래 다른 줄)은 free에 그대로 둔다.

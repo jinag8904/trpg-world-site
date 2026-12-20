@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { supabase, friendlyError } from '../lib/supabase.js'
 import world, { characterBySlug } from '../lib/world.js'
-import { SESSION_KEYS, fieldLabel, splitValue, splitMissions } from '../lib/eventEdits.js'
+import { SESSION_KEYS, fieldLabel, splitValue, splitMissions, splitCast } from '../lib/eventEdits.js'
 import { removedEvents } from '../lib/siteEvents.js'
 import CharacterPicker from './CharacterPicker.jsx'
 
@@ -9,8 +9,9 @@ import CharacterPicker from './CharacterPicker.jsx'
 // 저장할 때 timeline.md에 그대로 옮겨 적을 수 있는 모양(파일 모양 글)으로 바꾼다.
 // - 이름: 화면에 보이는 사건 이름. 창고에서는 처음 이름으로 사건을 찾으므로 바꿔도 기록은 이어진다.
 // - 글 칸: 줄마다 한 줄. 첫 줄이 칸의 첫 문장, 다음 줄부터는 아래 줄. 줄 앞에 띄어쓰기 두 칸을 넣으면 한 단계 더 안쪽.
-// - 관련 인물: 인물 고르기 + 이름 직접 더하기(NPC)
-// - 사명: 관련 인물마다 한 칸 (시노비가미면 공개 사명 칸 + 비밀 사명 칸)
+// - 관련 인물: PC 줄과 NPC 줄. 인물 고르기는 PC 줄에, 이름 직접 더하기는 NPC 줄에 들어가고, 끌어서 줄 사이를 오간다.
+//   파일에는 첫 줄에 PC, 아래 "  - NPC: …" 줄에 NPC로 적는다(2026-12-21).
+// - 사명: PC마다 한 칸 (시노비가미면 공개 사명 칸 + 비밀 사명 칸)
 // - 전개: 글 칸 + 사이클 칸(출처가 시노비가미일 때)
 
 const TEXT_KEYS = ['출처', '요약', '장소', '도입', '결말']
@@ -58,12 +59,15 @@ function toForm(values) {
     const { head, children } = splitValue(values[k])
     form[k] = toText(head, children)
   }
-  // 관련 인물: "[이름](characters/파일.md), 이름, …"
-  form.cast = splitValue(values['관련 인물']).head.split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => {
+  // 관련 인물: "[이름](characters/파일.md), 이름, …" 첫 줄은 PC, "- NPC: …" 줄은 NPC
+  const cast = splitCast(values['관련 인물'])
+  const people = (text, npc) => text.split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => {
     const m = NAME_LINK.exec(t)
     const c = m && characterBySlug(m[2])
-    return c ? { name: c.name, slug: c.slug } : { name: stripLinks(t), slug: null }
+    return c ? { name: c.name, slug: c.slug, npc } : { name: stripLinks(t), slug: null, npc }
   })
+  form.cast = [...people(cast.pc, false), ...people(cast.npc, true)]
+  form.castRest = cast.rest
   // 사명: 첫 줄과 이름 없는 줄은 '전체', "- 이름: 사명" 줄은 그 인물 칸, 그 아래 "  - 비밀: …"은 그 인물의 비밀 사명 칸
   const mission = splitMissions(values['사명'])
   form.missionAll = toText(mission.head, mission.free)
@@ -94,7 +98,9 @@ function toForm(values) {
 function toValues(form, values) {
   const out = { 이름: cleanName(form['이름']) }
   for (const k of TEXT_KEYS) out[k] = restoreLinks(join(fromText(form[k])), linksOf(values[k]))
-  out['관련 인물'] = form.cast.map((c) => (c.slug ? `[${c.name}](characters/${c.slug}.md)` : c.name)).join(', ')
+  const castText = (list) => list.map((c) => (c.slug ? `[${c.name}](characters/${c.slug}.md)` : c.name)).join(', ')
+  const npcs = form.cast.filter((c) => c.npc)
+  out['관련 인물'] = join({ head: castText(form.cast.filter((c) => !c.npc)), children: [...(npcs.length ? [`- NPC: ${castText(npcs)}`] : []), ...form.castRest] })
   const all = fromText(form.missionAll)
   const oneLine = (t) => String(t || '').replace(/\s*\n\s*/g, ' ').trim()
   const missionLines = missionPeople(form)
@@ -114,9 +120,9 @@ function toValues(form, values) {
   return out
 }
 
-// 사명 칸을 보여 줄 사람: 관련 인물 + 관련 인물에서 빠졌지만 사명이 적혀 있는 사람
+// 사명 칸을 보여 줄 사람: PC + 관련 인물에서 빠졌거나 NPC로 옮겼지만 사명이 적혀 있는 사람
 function missionPeople(form) {
-  const people = [...form.cast]
+  const people = form.cast.filter((c) => !c.npc)
   for (const name of new Set([...Object.keys(form.missions), ...Object.keys(form.secrets)])) {
     const written = (form.missions[name] || '').trim() || (form.secrets[name] || '').trim()
     if (!people.some((p) => p.name === name) && written) people.push({ name, slug: null, missing: true })
@@ -148,23 +154,26 @@ export default function EventEditor({ title, values, nameOf, onCancel, onSaved }
   const addCharacter = (slug) => {
     const c = characterBySlug(slug)
     if (!c || form.cast.some((p) => p.slug === slug)) return
-    set({ cast: [...form.cast, { name: c.name, slug: c.slug }] })
+    set({ cast: [...form.cast, { name: c.name, slug: c.slug, npc: false }] })
   }
   const addNpc = () => {
     const name = npc.replace(/[,[\]()]/g, '').trim()
     if (!name || form.cast.some((p) => p.name === name)) return
-    set({ cast: [...form.cast, { name, slug: null }] })
+    set({ cast: [...form.cast, { name, slug: null, npc: true }] })
     setNpc('')
   }
   const removeCast = (i) => set({ cast: form.cast.filter((_, j) => j !== i) })
-  // 관련 인물 순서 바꾸기: 한 칸 앞(-1)·뒤(+1)로. 사명 칸도 이 순서를 따른다.
+  // 관련 인물 순서 바꾸기: 한 칸 앞(-1)·뒤(+1)로(← → 키). 끌어서 옮기기는 useChipDrag. 사명 칸도 이 순서를 따른다.
   const moveCast = (i, d) => {
-    const j = i + d
-    if (j < 0 || j >= form.cast.length) return
+    // 같은 줄(PC끼리, NPC끼리)에서 바로 옆 사람과 바꾼다
+    const same = form.cast.map((c, k) => (c.npc === form.cast[i].npc ? k : -1)).filter((k) => k >= 0)
+    const j = same[same.indexOf(i) + d]
+    if (j === undefined) return
     const cast = [...form.cast]
     ;[cast[i], cast[j]] = [cast[j], cast[i]]
     set({ cast })
   }
+  const castDrag = useChipDrag(form.cast, (cast) => set({ cast }))
   const isShinobigami = /시노비가미/.test(form['출처']) || form.cycles.length > 0
   const missionLabel = fieldLabel('사명', form['출처'])
 
@@ -215,25 +224,35 @@ export default function EventEditor({ title, values, nameOf, onCancel, onSaved }
       <div className="ev-row ev-edit-row">
         <span className="ev-row-label">관련 인물</span>
         <div className="ev-row-body ev-edit-cast">
-          {form.cast.length > 0 && (
-            <ul className="ev-cast">
-              {form.cast.map((p, i) => (
-                <li key={`${p.slug || p.name}`}>
-                  <span className={p.slug ? 'ev-chip' : 'ev-chip plain'}>
-                    {p.name}
-                    <button type="button" className="ev-chip-move" aria-label={`${p.name} 앞으로`} onClick={() => moveCast(i, -1)} disabled={i === 0}>←</button>
-                    <button type="button" className="ev-chip-move" aria-label={`${p.name} 뒤로`} onClick={() => moveCast(i, 1)} disabled={i === form.cast.length - 1}>→</button>
-                    <button type="button" className="ev-chip-x" aria-label={`${p.name} 빼기`} onClick={() => removeCast(i)}>✕</button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {[false, true].map((npcRow) => (
+            <div key={npcRow ? 'npc' : 'pc'} className="ev-cast-group">
+              <span className="ev-cast-tag">{npcRow ? 'NPC' : 'PC'}</span>
+              <ul className="ev-cast" {...castDrag.group(npcRow)}>
+                {form.cast.map((p, i) => (p.npc !== npcRow ? null : (
+                  <li key={`${p.slug || p.name}`} {...castDrag.item(i)}>
+                    <span
+                      className={p.slug ? 'ev-chip ev-chip-drag' : 'ev-chip plain ev-chip-drag'}
+                      tabIndex={0}
+                      title="끌어서 순서 바꾸기·PC와 NPC 사이 옮기기 (← → 키로도)"
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowLeft') { e.preventDefault(); moveCast(i, -1) }
+                        if (e.key === 'ArrowRight') { e.preventDefault(); moveCast(i, 1) }
+                      }}
+                    >
+                      {p.name}
+                      <button type="button" className="ev-chip-x" aria-label={`${p.name} 빼기`} onClick={() => removeCast(i)}>✕</button>
+                    </span>
+                  </li>
+                )))}
+                {!form.cast.some((p) => p.npc === npcRow) && <li className="ev-cast-empty">{npcRow ? '목록에 없는 이름을 더하거나 이름표를 여기로 끌어 오기' : '아래에서 인물을 골라 더하기'}</li>}
+              </ul>
+            </div>
+          ))}
           <div className="ev-edit-add">
             <CharacterPicker value="" onChange={(slug) => slug && addCharacter(slug)} ariaLabel="관련 인물 더하기" />
           </div>
           <div className="ev-edit-add">
-            <input type="text" value={npc} placeholder="목록에 없는 이름 (NPC 등)" onChange={(e) => setNpc(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNpc() } }} />
+            <input type="text" value={npc} placeholder="목록에 없는 이름 (NPC 줄에 더함)" onChange={(e) => setNpc(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNpc() } }} />
             <button type="button" className="button" onClick={addNpc} disabled={!npc.trim()}>이름 더하기</button>
           </div>
         </div>
@@ -245,7 +264,7 @@ export default function EventEditor({ title, values, nameOf, onCancel, onSaved }
           <textarea rows={rowsFor(form.missionAll)} value={form.missionAll} placeholder="전체 설명 (없으면 비워 두기)" aria-label={`${missionLabel} 전체 설명`} onChange={(e) => set({ missionAll: e.target.value })} />
           {missionPeople(form).map((p) => (
             <label key={p.name} className="ev-edit-sub">
-              <span>{p.name}{p.missing && <small> (관련 인물에 없음)</small>}</span>
+              <span>{p.name}{p.missing && <small> (PC에 없음)</small>}</span>
               <span className="ev-edit-mission">
                 <textarea rows={rowsFor(form.missions[p.name])} value={form.missions[p.name] || ''} placeholder={isShinobigami ? '공개 사명' : `이 인물의 ${missionLabel}`} onChange={(e) => set({ missions: { ...form.missions, [p.name]: e.target.value } })} />
                 {isShinobigami && <textarea className="ev-edit-secret" rows={rowsFor(form.secrets[p.name])} value={form.secrets[p.name] || ''} placeholder="비밀 사명 (없으면 비워 두기)" aria-label={`${p.name} 비밀 사명`} onChange={(e) => set({ secrets: { ...form.secrets, [p.name]: e.target.value } })} />}
@@ -397,4 +416,94 @@ export function RemovedEvents() {
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
   )
+}
+
+// 관련 인물 이름표를 끌어서 순서 바꾸기 (2026-12-21). 줄이 바뀌며 놓이는 이름표라 가로·세로 모두 따라간다.
+// 포인터가 다른 이름표 위에 오면 그 자리로, 다른 줄(PC/NPC)의 빈 곳에 오면 그 줄 끝으로 옮긴다. 폰(손가락)에서도 된다.
+// list의 항목은 npc(참/거짓)를 가진다. item(i)는 이름표 li에, group(npc)는 줄 ul에 단다.
+function useChipDrag(list, onReorder) {
+  const dragRef = useRef(null)
+  const [draggingIndex, setDraggingIndex] = useState(-1)
+  const listRef = useRef(list)
+  listRef.current = list
+
+  // 끄는 이름표를 포인터 자리에 둔다: 제자리(transform 없는 자리)에서 포인터까지 거리만큼 옮긴다
+  const follow = () => {
+    const d = dragRef.current
+    if (!d?.el || !d.moved) return
+    d.el.style.transform = ''
+    const r = d.el.getBoundingClientRect()
+    d.el.style.transform = `translate(${d.x - d.grabX - r.left}px, ${d.y - d.grabY - r.top}px)`
+  }
+  useLayoutEffect(() => { follow() }, [list])
+
+  const inside = (el, x, y) => {
+    const r = el.getBoundingClientRect()
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+  }
+  const move = (e) => {
+    const d = dragRef.current
+    if (!d) return
+    d.x = e.clientX
+    d.y = e.clientY
+    if (!d.moved && Math.hypot(d.x - d.startX, d.y - d.startY) < 4) return
+    if (!d.moved) {
+      d.moved = true
+      setDraggingIndex(d.index)
+      document.body.style.userSelect = 'none'
+    }
+    const cur = listRef.current
+    const item = cur[d.index]
+    let to = -1
+    let npc = item.npc
+    const over = [...d.root.querySelectorAll('[data-drag-i]')].find((el) => el !== d.el && inside(el, d.x, d.y))
+    if (over) {
+      to = Number(over.dataset.dragI)
+      npc = cur[to]?.npc ?? npc
+    } else {
+      const row = [...d.root.querySelectorAll('[data-drag-group]')].find((el) => inside(el, d.x, d.y))
+      if (row && (row.dataset.dragGroup === 'npc') !== item.npc) {
+        npc = row.dataset.dragGroup === 'npc'
+        to = cur.length - 1
+      }
+    }
+    if (to < 0 || (to === d.index && npc === item.npc)) {
+      follow()
+      return
+    }
+    const next = [...cur]
+    next.splice(d.index, 1)
+    next.splice(to, 0, { ...item, npc })
+    d.index = to
+    setDraggingIndex(to)
+    onReorder(next)
+  }
+  const stop = () => {
+    const d = dragRef.current
+    if (!d) return
+    dragRef.current = null
+    setDraggingIndex(-1)
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', stop)
+    window.removeEventListener('pointercancel', stop)
+    document.body.style.userSelect = ''
+    if (d.el) d.el.style.transform = ''
+  }
+  const start = (e, index) => {
+    if (e.button > 0 || e.target.closest('button')) return
+    const el = e.currentTarget
+    const r = el.getBoundingClientRect()
+    const root = el.closest('.ev-edit-cast') || el.parentElement
+    dragRef.current = { index, el, root, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, grabX: e.clientX - r.left, grabY: e.clientY - r.top, moved: false }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+  const item = (index) => ({
+    'data-drag-i': index,
+    onPointerDown: (e) => start(e, index),
+    className: index === draggingIndex ? 'is-dragging' : undefined,
+  })
+  const group = (npc) => ({ 'data-drag-group': npc ? 'npc' : 'pc' })
+  return { item, group }
 }
