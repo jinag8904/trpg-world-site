@@ -479,7 +479,7 @@ function textUnits(text) {
 // 이 페이지에는 곡 버튼과 플레이어 자리(slot)·음량 막대만 두고, 플레이어는 그 자리 위에 겹쳐 보인다.
 // 곡이 여럿이면 곡마다 버튼을 두고, 한 번에 한 곡만 튼다. 이름이 없는 곡은 "테마1"처럼 번호로 부른다.
 function ThemeSong({ slug, songs, name, hero, heroInk }) {
-  const { current, play, stop, volume, setVolume, setSlot, sizes } = useThemeSong()
+  const { current, play, stop, volume, setVolume, setSlot, sizes, pipped, setPipped, away } = useThemeSong()
   const playing = current?.slug === slug ? current.index : -1
   const slotRef = useCallback((el) => setSlot(el ? { slug, el } : null), [slug, setSlot])
   const single = songs.length === 1
@@ -498,9 +498,20 @@ function ThemeSong({ slug, songs, name, hero, heroInk }) {
           </button>
         ))}
       </div>
-      {playing >= 0 && <div ref={slotRef} className="theme-song-player" style={{ width: sizes.page }} aria-hidden="true" />}
-      {/* 음량은 곡을 틀 때만 영상 바로 아래에, 영상 폭에 맞춰 둔다(곡 버튼 줄이 길어져 그림 쪽으로 넘어가지 않게) */}
-      {playing >= 0 && <div className="theme-song-volume-wrap" style={{ width: sizes.page }}><VolumeBar volume={volume} onChange={setVolume} /></div>}
+      {/* 영상이 작은 창에 나가 있으면 이 자리는 빈 칸으로 남고, 가운데에 되돌리기 단추를 둔다 */}
+      {playing >= 0 && (
+        <div ref={slotRef} className={away ? 'theme-song-player away' : 'theme-song-player'} style={{ width: sizes.page }} aria-hidden={away ? undefined : 'true'}>
+          {away && <button type="button" className="theme-song-button" onClick={() => setPipped(false)}>여기로 되돌리기</button>}
+        </div>
+      )}
+      {/* 음량은 곡을 틀 때만 영상 바로 아래에, 영상 폭에 맞춰 둔다(곡 버튼 줄이 길어져 그림 쪽으로 넘어가지 않게).
+          그 오른쪽 ⧉ 단추를 누르면 영상을 작은 창으로 내보낸다(스크롤해도 돌아오지 않음) */}
+      {playing >= 0 && (
+        <div className="theme-song-volume-wrap" style={{ width: sizes.page }}>
+          <VolumeBar volume={volume} onChange={setVolume} />
+          {!pipped && <button type="button" className="theme-song-pip" title="작은 창으로 보기" onClick={() => setPipped(true)}><span aria-hidden="true">⧉</span> 작은 창</button>}
+        </div>
+      )}
     </div>
   )
 }

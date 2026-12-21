@@ -99,6 +99,8 @@
   "themeSongMinWidth": 200,
   "themeSongPageWidth": 320,
   "themeSongMiniWidth": 260,
+  "themeSongTuckEdge": 32,
+  "themeSongTuckSize": 44,
   "homeQuizTopics": ["answer", "quote", "profile", "belief", "theme_song", "mixed"],
   "homeQuizSize": 10,
   "homeQuizTop": 3,

@@ -467,7 +467,8 @@ img { max-width: 100%; }
 .char-hero {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  /* clip: 단추를 누를 때 포커스 때문에 칸이 옆으로 밀리지(scrollLeft) 않게. hidden은 글자가 몇 px 잘려 보였다 */
+  overflow: clip;
   container-type: inline-size;
   min-height: clamp(420px, 62vh, 600px);
   display: flex;
@@ -1833,7 +1834,19 @@ a.recent-row:hover .recent-label { color: var(--accent); }
 .song-dock.mini .theme-song-volume { width: 100%; margin: 0; font-size: 13px; }
 .song-dock.mini .theme-song-volume input { accent-color: var(--hero, var(--accent)); }
 .song-dock.mini .theme-song-speaker { width: 18px; height: 18px; }
-@media (max-width: 640px) { .song-dock.mini { right: 10px; bottom: 10px; width: 220px; } }
+/* 휴대폰: 아래 메뉴(58px) 위에 뜨게 한다. 바닥 10px로 두면 위 899px 규칙을 덮어써 메뉴를 가렸다. */
+@media (max-width: 640px) { .song-dock.mini { right: 10px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); width: 220px; } }
+/* 작은 창 옮기기·숨기기: 머리 줄을 잡고 끈다. 숨으면 화면 밖으로 밀고 ♪ 동그라미만 끝에 남긴다. */
+.song-dock.mini { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.song-dock.mini .song-dock-name, .song-dock.mini button { cursor: pointer; }
+.song-moving, .song-moving * { cursor: grabbing !important; user-select: none; }
+.song-moving .song-dock-player { pointer-events: none; }
+.song-dock.mini.tucked { pointer-events: none; box-shadow: none; }
+.song-dock-tuck { position: fixed; z-index: 40; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--hero, var(--accent)); color: var(--hero-ink, #fff); font-size: 20px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3); }
+.song-dock-tuck { touch-action: none; }
+.song-dock-tuck.left { left: 6px; }
+.song-dock-tuck.right { right: 6px; }
+.song-dock-tuck:hover { transform: scale(1.06); }
 
 /* 이전·다음 인물로 넘어가기: 휴대폰보다 넓으면 양쪽 가운데의 얇은 화살표, 휴대폰은 인적사항·편집 버튼 아래 줄 */
 .char-pager { display: none; }
@@ -2196,13 +2209,24 @@ a.quiz-topic:hover { border-color: var(--accent); transform: translateY(-2px); }
 
 /* 테마곡 영상 크기 손잡이 (src/lib/themeSong.jsx ResizeHandle). 프로필은 영상 오른쪽 아래 바깥, 작은 창은 왼쪽 위 */
 .theme-song-volume-wrap { max-width: 100%; }
-.theme-song-volume-wrap .theme-song-volume { width: 100%; }
+.theme-song-volume-wrap { display: flex; align-items: center; gap: 10px; }
+.theme-song-volume-wrap .theme-song-volume { flex: 1; min-width: 0; width: auto; }
+/* 프로필 ⧉ 작은 창 단추와, 영상이 작은 창에 나가 있을 때의 빈 칸 */
+.theme-song-pip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.theme-song-pip:hover { color: var(--strong); border-color: var(--hero, var(--accent)); }
+.theme-song-player.away { display: grid; place-items: center; }
 .song-dock-resize { position: absolute; width: 18px; height: 18px; z-index: 2; touch-action: none; color: var(--muted); opacity: .7; transition: opacity .15s, color .15s; }
 .song-dock-resize::before { content: ''; position: absolute; inset: 3px; background:
   linear-gradient(135deg, transparent 0 45%, currentColor 45% 52%, transparent 52% 62%, currentColor 62% 69%, transparent 69% 79%, currentColor 79% 86%, transparent 86%); }
 .song-dock-resize:hover, .song-dock-resize:focus-visible, .song-resizing .song-dock-resize { opacity: 1; color: var(--hero, var(--accent)); }
 .song-dock-resize.page { right: -20px; bottom: -20px; cursor: nwse-resize; }
-.song-dock-resize.mini { left: 2px; top: 2px; cursor: nwse-resize; transform: rotate(180deg); }
+/* 작은 창은 네 모서리 모두 손잡이(12-21). 무늬는 오른쪽 아래 모양을 모서리 쪽으로 돌린다. */
+.song-dock-resize.mini.tl { left: -7px; top: -7px; cursor: nwse-resize; transform: rotate(180deg); }
+.song-dock-resize.mini.tr { right: -7px; top: -7px; cursor: nesw-resize; transform: rotate(-90deg); }
+.song-dock-resize.mini.bl { left: -7px; bottom: -7px; cursor: nesw-resize; transform: rotate(90deg); }
+.song-dock-resize.mini.br { right: -7px; bottom: -7px; cursor: nwse-resize; }
+/* 작은 창 손잡이는 빗금 없이 보이지 않게 둔다(12-21 진: 모서리를 끌면 자연스럽게 알 것). 마우스 모양만 바뀐다. 키보드로 가면 테두리만. */
+.song-dock.mini .song-dock-resize::before { content: none; }
 .song-resizing, .song-resizing * { cursor: nwse-resize !important; user-select: none; }
 .song-resizing .song-dock-player { pointer-events: none; }
 .song-dock.mini { max-width: calc(100vw - 32px); }
