@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import world, { colorForAffiliation, factionMembers, imageSrc, centerOnFace } from '../lib/world.js'
 import settings from '../data/settings.json'
 import videoTitles from '../data/videoTitles.json'
@@ -15,7 +15,8 @@ import PlaylistEditor from '../components/PlaylistEditor.jsx'
 // - 곡 이름에 settings.playlistExcludeWords의 낱말(처음 값: cv, 전투)이 들어간 곡은 뺀다(보이스·전투곡).
 // - 목록에는 배포 때 가져온 유튜브 영상 제목을 쓴다(파일의 곡 이름 '테마1' 등보다 먼저, 2026-12-13 진이 정함). 제목을 못 가져온 곡만 파일 이름이나 번호.
 // - 보관함(2026-12-19): 왼쪽에 전체 / 세력 / 무리 / 창작자(자동, 공개) / 재생목록(친구들이 만든 것, 공개·나만 보기).
-// - 곡이 끝나면 다음 곡. [순서대로]·[섞어 듣기]는 고른 묶음 안에서 돈다. 마지막 곡 뒤는 [반복]에 따른다.
+// - 곡이 끝나면 다음 곡. 고른 묶음 안에서 돌고, 마지막 곡 뒤는 [반복]에 따른다.
+// - [셔플](12-21)은 켜고 끄는 모드: 켜면 ▶는 아무 곡부터, 목록에서 고른 곡은 바로 틀고 나머지를 섞어 잇는다(src/lib/themeSong.jsx).
 const EXCLUDE = (Array.isArray(settings.playlistExcludeWords) ? settings.playlistExcludeWords : ['cv', '전투'])
   .map((w) => String(w).trim().toLowerCase())
   .filter(Boolean)
@@ -74,18 +75,9 @@ function tracksOf(c) {
     }))
 }
 
-const shuffled = (list) => {
-  const a = [...list]
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[a[i], a[j]] = [a[j], a[i]]
-  }
-  return a
-}
-
 export default function PlaylistPage() {
   const characters = useEditedCharacters()
-  const { current, queue, repeat, volume, playQueue, stop, setRepeat, setVolume } = useThemeSong()
+  const { current, queue, repeat, shuffle, volume, playQueue, stop, setRepeat, setShuffle, setVolume } = useThemeSong()
   const [titleTick, setTitleTick] = useState(0) // 영상 제목을 새로 받으면 목록을 다시 만든다
 
   useEffect(() => {
@@ -162,7 +154,12 @@ export default function PlaylistPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- titleTick: 새로 받은 영상 제목(liveTitles)을 넣으려고 다시 만든다
   }, [characters, titleTick, playlists, members, userId, isAdmin, nameOf])
 
-  const [groupId, setGroupId] = useState('all')
+  // 작은 창의 ☰ 재생목록으로 단추로 오면 지금 트는 묶음을 고른 채로 연다(state.group).
+  const location = useLocation()
+  const [groupId, setGroupId] = useState(() => location.state?.group || 'all')
+  useEffect(() => {
+    if (location.state?.group) setGroupId(location.state.group)
+  }, [location.key, location.state])
   const group = groups.find((g) => g.id === groupId) || groups[0]
   const playingKey = current ? `${current.slug}-${current.index}` : ''
   const playingThis = Boolean(queue && group && queue.id.startsWith(`${group.id}|`))
@@ -177,8 +174,7 @@ export default function PlaylistPage() {
     )
   }
 
-  const playInOrder = (pos = 0) => playQueue(`${group.id}|order`, group.tracks, pos)
-  const playShuffled = () => playQueue(`${group.id}|shuffle`, shuffled(group.tracks), 0)
+  const playFrom = (pos) => playQueue(`${group.id}|list`, group.tracks, pos)
 
   const onSave = async (p) => {
     const res = await save(p)
@@ -212,7 +208,7 @@ export default function PlaylistPage() {
 
         <div className="pl-main" style={{ '--pl-color': group.color }}>
           <div className="playlist-controls">
-            <button type="button" className="playlist-play" onClick={() => playInOrder(0)} aria-label="처음부터 순서대로 듣기" disabled={group.tracks.length === 0}>
+            <button type="button" className="playlist-play" onClick={() => playFrom(shuffle ? 'random' : 0)} aria-label={shuffle ? '섞어서 듣기' : '처음부터 순서대로 듣기'} disabled={group.tracks.length === 0}>
               <Icon name="play" />
             </button>
             <div className="playlist-heading">
@@ -222,7 +218,7 @@ export default function PlaylistPage() {
             {group.editable && (
               <button type="button" className="pl-edit" onClick={() => setEditor({ initial: group.playlist })}>편집</button>
             )}
-            <button type="button" className="playlist-icon" onClick={playShuffled} aria-label="섞어 듣기" title="섞어 듣기" disabled={group.tracks.length === 0}>
+            <button type="button" className={shuffle ? 'playlist-icon is-on' : 'playlist-icon'} aria-pressed={shuffle} onClick={() => setShuffle(!shuffle)} aria-label={shuffle ? '셔플 켜짐' : '셔플 꺼짐'} title={shuffle ? '셔플 켜짐' : '셔플 꺼짐'}>
               <Icon name="shuffle" />
             </button>
             <button type="button" className={repeat ? 'playlist-icon is-on' : 'playlist-icon'} aria-pressed={repeat} onClick={() => setRepeat(!repeat)} aria-label={repeat ? '반복 켜짐' : '반복 꺼짐'} title={repeat ? '반복 켜짐' : '반복 꺼짐'}>
@@ -242,7 +238,7 @@ export default function PlaylistPage() {
               const on = t.key === playingKey
               return (
                 <li key={t.key} className={on ? 'is-playing' : undefined} style={{ '--hero': t.hero }}>
-                  <button type="button" className="playlist-track" onClick={() => playInOrder(i)} aria-current={on || undefined}>
+                  <button type="button" className="playlist-track" onClick={() => playFrom(i)} aria-current={on || undefined}>
                     <span className="playlist-num" aria-hidden="true">{on ? <span className="playlist-eq"><i /><i /><i /></span> : i + 1}</span>
                     <Avatar character={t.character} />
                     <span className="playlist-text">

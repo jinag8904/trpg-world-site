@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import settings from '../data/settings.json'
 
 // 테마곡 플레이어: 사이트 전체에 유튜브 플레이어를 하나만 둔다. 그래서 다른 페이지로 가도
@@ -25,6 +25,22 @@ const savedVolume = () => {
 // [반복]은 처음엔 꺼짐(진이 정함)이고, 바꾸면 이 브라우저에 기억한다.
 const REPEAT_KEY = 'playlistRepeat'
 const savedRepeat = () => localStorage.getItem(REPEAT_KEY) === '1'
+
+// [셔플](2026-12-21 진이 정함): 반복처럼 켜고 끄는 모드이고, 이 브라우저가 기억한다.
+// 켜져 있으면 고른 곡을 먼저 틀고 나머지는 섞어서 잇는다. 한 바퀴를 다 돌 때까지 같은 곡은 다시 안 나오고,
+// [반복]이 켜져 있으면 다 들은 뒤 새로 섞어 다시 돈다. 듣는 중에 켜고 꺼도 지금 곡은 끊기지 않는다.
+const SHUFFLE_KEY = 'playlistShuffle'
+const savedShuffle = () => localStorage.getItem(SHUFFLE_KEY) === '1'
+const shuffleList = (list) => {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+// 셔플 순서: base의 first번째 곡을 맨 앞에, 나머지는 섞어서 뒤에
+const shuffledFrom = (base, first) => [base[first], ...shuffleList(base.filter((_, i) => i !== first))]
 
 // 영상 크기(2026-12-19): 영상 모서리 손잡이를 끌어 16:9 그대로 늘이고 줄인다. 프로필 자리(page)와 작은 창(mini)의 폭을
 // 따로 이 브라우저에 기억한다. 가장 작은 폭과 처음 폭은 settings.json(themeSongMinWidth·PageWidth·MiniWidth).
@@ -74,6 +90,7 @@ export function ThemeSongProvider({ children }) {
   // queue: { id, tracks, pos } — 플레이리스트로 틀 때만. tracks는 [{ slug, name, songs, index, hero, heroInk }]
   const [queue, setQueue] = useState(null)
   const [repeat, setRepeatState] = useState(savedRepeat)
+  const [shuffle, setShuffleState] = useState(savedShuffle)
   const seq = useRef(0)
   const [volume, setVolumeState] = useState(savedVolume)
   const [sizes, setSizes] = useState(savedSizes)
@@ -109,35 +126,55 @@ export function ThemeSongProvider({ children }) {
   // 지금 목록은 queueRef로도 들고 있다. 곡이 끝났다는 소식을 받는 곳에서 최신 목록을 읽기 위해서다.
   const queueRef = useRef(null)
   useEffect(() => { queueRef.current = queue }, [queue])
-  // 플레이리스트 틀기: id는 어느 목록인지(페이지가 '지금 이 목록을 트는 중'인지 알아보는 데 쓴다)
-  const playQueue = useCallback((id, tracks, pos = 0) => {
-    if (!tracks?.length) return
-    const at = Math.min(Math.max(pos, 0), tracks.length - 1)
-    const q = { id, tracks, pos: at }
+  // 플레이리스트 틀기: id는 어느 목록인지(페이지가 '지금 이 목록을 트는 중'인지 알아보는 데 쓴다).
+  // base는 목록 순서 그대로, tracks는 실제로 트는 순서(셔플이면 섞인 순서). pos가 'random'이면 아무 곡부터.
+  const playQueue = useCallback((id, base, pos = 0) => {
+    if (!base?.length) return
+    const at = pos === 'random'
+      ? Math.floor(Math.random() * base.length)
+      : Math.min(Math.max(pos, 0), base.length - 1)
+    const on = savedShuffle()
+    const q = { id, base, tracks: on ? shuffledFrom(base, at) : base, pos: on ? 0 : at }
     queueRef.current = q
     setQueue(q)
-    setCurrent({ ...tracks[at], seq: ++seq.current })
+    setCurrent({ ...base[at], seq: ++seq.current })
   }, [])
   const step = useCallback((by, fromEnd = false) => {
     const q = queueRef.current
     if (!q) return
     let pos = q.pos + by
-    if (pos >= q.tracks.length) {
+    let tracks = q.tracks
+    if (pos >= tracks.length) {
       if (fromEnd && !savedRepeat()) {
         setQueue(null)
         setCurrent(null)
         return
       }
       pos = 0
+      // 셔플 중에 한 바퀴를 다 돌았으면 새로 섞는다
+      if (savedShuffle() && q.base) tracks = shuffleList(q.base)
     }
     if (pos < 0) pos = 0
-    const nextQueue = { ...q, pos }
+    const nextQueue = { ...q, tracks, pos }
     queueRef.current = nextQueue
     setQueue(nextQueue)
-    setCurrent({ ...q.tracks[pos], seq: ++seq.current })
+    setCurrent({ ...nextQueue.tracks[pos], seq: ++seq.current })
   }, [])
   const next = useCallback(() => step(1), [step])
   const prev = useCallback(() => step(-1), [step])
+  // 듣는 중에 셔플을 켜고 끄면 지금 곡은 그대로 두고 다음 순서만 바꾼다.
+  const setShuffle = useCallback((on) => {
+    setShuffleState(on)
+    localStorage.setItem(SHUFFLE_KEY, on ? '1' : '0')
+    const q = queueRef.current
+    if (!q?.base) return
+    const at = Math.max(0, q.base.indexOf(q.tracks[q.pos]))
+    const nextQueue = on
+      ? { ...q, tracks: shuffledFrom(q.base, at), pos: 0 }
+      : { ...q, tracks: q.base, pos: at }
+    queueRef.current = nextQueue
+    setQueue(nextQueue)
+  }, [])
   const setRepeat = useCallback((on) => {
     setRepeatState(on)
     localStorage.setItem(REPEAT_KEY, on ? '1' : '0')
@@ -178,7 +215,7 @@ export function ThemeSongProvider({ children }) {
     return () => window.removeEventListener('message', onMessage)
   }, [songKey, inQueue, step])
 
-  const value = { current, queue, repeat, volume, play, playQueue, next, prev, stop, setRepeat, setVolume, setSlot, sizes, setSongWidth, pipped, setPipped, away }
+  const value = { current, queue, repeat, shuffle, volume, play, playQueue, next, prev, stop, setRepeat, setShuffle, setVolume, setSlot, sizes, setSongWidth, pipped, setPipped, away }
   return (
     <ThemeSongContext.Provider value={value}>
       {children}
@@ -190,6 +227,7 @@ export function ThemeSongProvider({ children }) {
 // 플레이어 창. 인물 페이지 자리가 있으면 그 위에 겹치고, 없으면 오른쪽 아래 작은 창.
 function Dock({ current, slot, frame, onAway }) {
   const { volume, setVolume, stop, queue, next, prev, sizes, pipped, setPipped } = useThemeSong()
+  const navigate = useNavigate()
   const [place, setPlace] = useState(null)
   const [slotOff, setSlotOff] = useState(false) // 프로필 자리가 화면 밖으로 완전히 나갔는지
 
@@ -403,6 +441,8 @@ function Dock({ current, slot, frame, onAway }) {
               <>
                 <button type="button" className="song-dock-close" aria-label="이전 곡" disabled={queue.pos === 0} onClick={prev}>⏮</button>
                 <button type="button" className="song-dock-close" aria-label="다음 곡" onClick={next}>⏭</button>
+              {/* 재생목록으로 돌아가기(12-21 진): 지금 트는 묶음을 고른 채로 테마곡 페이지를 연다 */}
+              <button type="button" className="song-dock-close" aria-label="재생목록으로" title="재생목록으로" onClick={() => navigate('/playlist', { state: { group: queue.id.slice(0, queue.id.lastIndexOf('|')) } })}>☰</button>
               </>
             )}
             {slot && <button type="button" className="song-dock-close" aria-label="프로필 자리로 되돌리기" title="프로필 자리로 되돌리기" onClick={backToSlot}>⤓</button>}
