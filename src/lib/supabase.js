@@ -46,6 +46,8 @@ export function friendlyError(error) {
   if (msg.includes('bad_event_name_char')) return '사건 이름에는 [ ] ( ) # | 를 쓸 수 없습니다.'
   if (msg.includes('bad_event_name')) return '사건 이름은 1~60자로 적어 주세요.'
   if (msg.includes('event_name_taken')) return '같은 이름의 사건이 이미 있습니다.'
+  if (msg.includes('bad_topic')) return '제목은 1~40자로 적어 주세요.'
+  if (msg.includes('not_your_topic')) return '이 주제는 만든 사람과 관리자만 지울 수 있습니다.'
   if (msg.includes('bad_order')) return '순서 목록이 올바르지 않습니다. 새로고침한 뒤 다시 해 주세요.'
   if (msg.includes('already_filed')) return '이미 파일에서 지운 인물이라 되살릴 수 없습니다. 관리자에게 알려 주세요.'
   if (msg.includes('empty_body')) return '답변을 적어 주세요.'

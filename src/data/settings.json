@@ -4,6 +4,9 @@
   "activityPageRows": 30,
   "worldcupSizes": ["all", 32, 16, 8],
   "worldcupRankingTop": 5,
+  "worldcupMinMatches": 5,
+  "worldcupMinCandidates": 4,
+  "worldcupTopicMaxLength": 40,
   "weeklyAnswerMaxLength": 200,
   "quizProfileFields": [
     "취미",

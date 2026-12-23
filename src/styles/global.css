@@ -3010,3 +3010,34 @@ span.school-hex-node { cursor: default; }
   .worldcup-art { height: min(48vh, 420px); }
   .worldcup-name { font-size: 15px; padding: 11px 6px; }
 }
+
+/* 월드컵 주제 만들기 */
+.worldcup-list .worldcup-new { align-self: flex-start; }
+.worldcup-list .quiz-sub-title { margin: 32px 0 0; }
+.worldcup-made { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.worldcup-made .quiz-topic { flex: 1; min-width: 0; border-bottom: 0; }
+.worldcup-made .quiz-topic-title { flex: none; max-width: 100%; }
+.worldcup-made .quiz-topic-count { flex: 0 1 auto; min-width: 0; text-align: right; word-break: keep-all; }
+.worldcup-made .link-button { flex: none; }
+.worldcup-form { display: flex; flex-direction: column; gap: 12px; }
+.worldcup-dialog-wide { width: min(760px, calc(100vw - 32px)); }
+/* 인물이 많아 창이 길어져도 후보 수와 만들기 단추는 늘 아래에 보인다 */
+.worldcup-dialog-wide .worldcup-dialog-foot { position: sticky; bottom: -20px; margin: 12px -22px -20px; padding: 2px 22px 16px; background: var(--surface); border-top: 1px solid var(--line); }
+.worldcup-dialog-wide .new-character-actions { margin-top: 8px; }
+.character-check { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.character-check .school-chips, .character-check .sub-school-chips, .character-check .group-description { margin-top: 0; }
+.character-check-actions { display: flex; gap: 16px; font-size: 13px; }
+.character-check-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+.character-check-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border-radius: 8px; cursor: pointer; }
+.character-check-item:hover, .character-check-item:has(:checked) { background: var(--accent-soft); }
+.character-check-item input { flex: none; margin: 0; accent-color: var(--accent); }
+.character-check-face { flex: none; position: relative; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; background: var(--surface-2); }
+.character-check-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.character-check-text { min-width: 0; display: flex; flex-direction: column; font-size: 14px; line-height: 1.35; }
+.character-check-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.character-check-text .muted { font-size: 12px; }
+.worldcup-filter { margin: 0; color: var(--muted); }
+@media (max-width: 640px) {
+  .worldcup-made .quiz-topic { flex-direction: column; gap: 4px; }
+  .worldcup-made .quiz-topic-count { text-align: left; }
+}

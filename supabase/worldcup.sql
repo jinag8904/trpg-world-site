@@ -20,6 +20,10 @@ returns void
 language plpgsql security definer set search_path = public
 as $$
 begin
+  -- 친구들이 만든 주제(id가 uuid)는 지운 뒤에 기록이 남지 않게 있는지 본다
+  if p_topic ~ '^[0-9a-f]{8}-' and not exists (select 1 from public.worldcup_topics where id::text = p_topic) then
+    raise exception 'no_topic';
+  end if;
   if not exists (select 1 from public.characters where slug = p_slug)
      and not exists (select 1 from public.site_characters where slug = p_slug) then
     raise exception '없는 인물입니다: %', p_slug;
@@ -47,3 +51,141 @@ revoke all on function public.save_worldcup_vote(text, uuid, text) from public;
 revoke all on function public.worldcup_ranking(text, integer) from public;
 grant execute on function public.save_worldcup_vote(text, uuid, text) to anon, authenticated;
 grant execute on function public.worldcup_ranking(text, integer) to anon, authenticated;
+
+-- ── 승률 (2026-12-23) ──
+-- 고를 때마다 대결을 저장하고, 뒤로가기를 하면 그 대결을 뺀다. 같은 사람(voter)의 같은 두 인물 대결은 마지막 선택만 남는다. 부전승은 대결이 아니라 저장하지 않는다.
+create table if not exists public.worldcup_matches (
+  topic text not null check (topic ~ '^[a-z_]{1,30}$'),
+  voter uuid not null,
+  slug_a text not null,
+  slug_b text not null,
+  winner text not null,
+  updated_at timestamptz not null default now(),
+  primary key (topic, voter, slug_a, slug_b),
+  check (slug_a < slug_b),
+  check (winner in (slug_a, slug_b))
+);
+alter table public.worldcup_matches enable row level security;
+revoke all on public.worldcup_matches from anon, authenticated;
+
+-- p_matches: [[이긴 인물, 진 인물], …]. 없는 인물이 낀 대결은 건너뛴다.
+create or replace function public.save_worldcup_matches(p_topic text, p_voter uuid, p_matches jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  -- 친구들이 만든 주제(id가 uuid)는 지운 뒤에 기록이 남지 않게 있는지 본다
+  if p_topic ~ '^[0-9a-f]{8}-' and not exists (select 1 from public.worldcup_topics where id::text = p_topic) then
+    raise exception 'no_topic';
+  end if;
+  if jsonb_typeof(p_matches) is distinct from 'array' or jsonb_array_length(p_matches) > 500 then
+    raise exception '대결 목록이 잘못되었습니다';
+  end if;
+  insert into public.worldcup_matches (topic, voter, slug_a, slug_b, winner)
+    select distinct on (least(m.w, m.l), greatest(m.w, m.l))
+      p_topic, p_voter, least(m.w, m.l), greatest(m.w, m.l), m.w
+    from (select e.value ->> 0 as w, e.value ->> 1 as l, e.n
+          from jsonb_array_elements(p_matches) with ordinality as e(value, n)) m
+    where m.w <> m.l
+      and (exists (select 1 from public.characters where slug = m.w) or exists (select 1 from public.site_characters where slug = m.w))
+      and (exists (select 1 from public.characters where slug = m.l) or exists (select 1 from public.site_characters where slug = m.l))
+    order by least(m.w, m.l), greatest(m.w, m.l), m.n desc
+    on conflict (topic, voter, slug_a, slug_b) do update set winner = excluded.winner, updated_at = now();
+end;
+$$;
+
+-- 뒤로가기: 그 사람의 두 인물(p_slugs) 대결 하나를 뺀다
+create or replace function public.delete_worldcup_match(p_topic text, p_voter uuid, p_slugs text[])
+returns void language sql security definer set search_path = public
+as $$
+  delete from public.worldcup_matches
+  where topic = p_topic and voter = p_voter
+    and slug_a = least(p_slugs[1], p_slugs[2]) and slug_b = greatest(p_slugs[1], p_slugs[2]);
+$$;
+revoke all on function public.delete_worldcup_match(text, uuid, text[]) from public;
+grant execute on function public.delete_worldcup_match(text, uuid, text[]) to anon, authenticated;
+
+-- 주제 하나의 승률 순위: p_min번 이상 붙은 인물만. 승률이 같으면 같은 등수이고, 더 많이 붙은 인물이 위에 온다.
+create or replace function public.worldcup_win_rates(p_topic text, p_min integer, p_limit integer)
+returns table (place integer, character_slug text, wins integer, matches integer)
+language sql stable security definer set search_path = public
+as $$
+  with played as (
+    select s.slug, (m.winner = s.slug) as won
+    from public.worldcup_matches m
+    cross join lateral (values (m.slug_a), (m.slug_b)) as s(slug)
+    where m.topic = p_topic
+  ), rates as (
+    select slug, count(*) filter (where won) as w, count(*) as n
+    from played group by slug having count(*) >= greatest(p_min, 1)
+  )
+  select (rank() over (order by w::numeric / n desc))::integer, slug, w::integer, n::integer
+  from rates
+  order by w::numeric / n desc, n desc, slug
+  limit least(greatest(p_limit, 1), 50);
+$$;
+
+revoke all on function public.save_worldcup_matches(text, uuid, jsonb) from public;
+revoke all on function public.worldcup_win_rates(text, integer, integer) from public;
+grant execute on function public.save_worldcup_matches(text, uuid, jsonb) to anon, authenticated;
+grant execute on function public.worldcup_win_rates(text, integer, integer) to anon, authenticated;
+
+-- ── 친구들이 만드는 주제 (2026-12-23) ──
+-- 로그인한 창작자가 만들고 바로 보인다. 고칠 수는 없고, 만든 사람과 진이 지운다(그 주제의 기록도 함께 지운다).
+create table if not exists public.worldcup_topics (
+  id uuid primary key default gen_random_uuid(),
+  label text not null check (char_length(label) between 1 and 40),
+  group_ids text[] not null default '{}' check (cardinality(group_ids) <= 50),    -- 소속(무리) id들. 비어 있으면 전체 (src/lib/characterGroups.js)
+  school_ids text[] not null default '{}' check (cardinality(school_ids) <= 50),  -- 닌자 유파 id들. 닌자에게만 적용한다
+  gender text check (gender in ('남', '여')),
+  character_slugs text[] not null default '{}' check (cardinality(character_slugs) <= 500),  -- 직접 고른 인물. 있으면 위 조건은 보지 않는다
+  user_id uuid references auth.users (id) on delete set null,
+  nickname text not null check (char_length(nickname) between 1 and 30),
+  created_at timestamptz not null default now()
+);
+alter table public.worldcup_topics enable row level security;
+drop policy if exists "worldcup_topics_read" on public.worldcup_topics;
+create policy "worldcup_topics_read" on public.worldcup_topics for select using (true);
+revoke all on public.worldcup_topics from anon, authenticated;
+grant select on public.worldcup_topics to anon, authenticated;
+
+-- 만든 주제의 id(uuid)도 기록할 수 있게 주제 칸 규칙을 넓힌다
+alter table public.worldcup_votes drop constraint if exists worldcup_votes_topic_check;
+alter table public.worldcup_votes add constraint worldcup_votes_topic_check check (topic ~ '^[a-z0-9_-]{1,40}$');
+alter table public.worldcup_matches drop constraint if exists worldcup_matches_topic_check;
+alter table public.worldcup_matches add constraint worldcup_matches_topic_check check (topic ~ '^[a-z0-9_-]{1,40}$');
+
+create or replace function public.create_worldcup_topic(p_label text, p_group_ids text[], p_school_ids text[], p_gender text, p_character_slugs text[] default '{}')
+returns uuid language plpgsql security definer set search_path = public
+as $$
+declare m public.members; v_label text; v_id uuid;
+begin
+  m := private.require_member();
+  v_label := regexp_replace(trim(coalesce(p_label, '')), '\s+', ' ', 'g');
+  if char_length(v_label) < 1 or char_length(v_label) > 40 then
+    raise exception 'bad_topic' using errcode = 'P0001';
+  end if;
+  insert into public.worldcup_topics (label, group_ids, school_ids, gender, character_slugs, user_id, nickname)
+  values (v_label, coalesce(p_group_ids, '{}'), coalesce(p_school_ids, '{}'), nullif(p_gender, ''), coalesce(p_character_slugs, '{}'), m.user_id, m.display_name)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+create or replace function public.delete_worldcup_topic(p_id uuid)
+returns void language plpgsql security definer set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.worldcup_topics where id = p_id and (user_id = auth.uid() or public.is_admin())) then
+    raise exception 'not_your_topic' using errcode = 'P0001';
+  end if;
+  delete from public.worldcup_votes where topic = p_id::text;
+  delete from public.worldcup_matches where topic = p_id::text;
+  delete from public.worldcup_topics where id = p_id;
+end;
+$$;
+
+revoke all on function public.create_worldcup_topic(text, text[], text[], text, text[]) from public, anon;
+revoke all on function public.delete_worldcup_topic(uuid) from public, anon;
+grant execute on function public.create_worldcup_topic(text, text[], text[], text, text[]) to authenticated;
+grant execute on function public.delete_worldcup_topic(uuid) to authenticated;
