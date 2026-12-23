@@ -10,9 +10,10 @@ import siteNews from '../data/siteNews.json'
 
 // 홈의 "최근 활동": 논의 중인 제안, 새 기능(사이트 소식), 최근 편집(캐릭터·사건)을 한 목록으로 최신순.
 // 편집은 저장하면 바로 나오고, 진이 검증함을 누르면 "반영됨"이 된다. 제안은 반영됨(accepted)이면 "반영됨".
-// 거절된 제안은 넣지 않는다. 기간과 처음 보이는 줄 수는 src/data/settings.json에서 읽는다.
+// 거절된 제안은 넣지 않는다. 기간과 홈에 보이는 줄 수는 src/data/settings.json에서 읽는다.
+// 홈 카드는 늘 몇 줄만 보여 주고, 전체는 최근 활동 페이지(/activity, ActivityPage.jsx)에서 본다(12-23).
 
-const DAYS = Number(settings.recentDays) > 0 ? Number(settings.recentDays) : 7
+export const DAYS = Number(settings.recentDays) > 0 ? Number(settings.recentDays) : 7
 const INITIAL_ROWS = Number(settings.recentInitialRows) > 0 ? Number(settings.recentInitialRows) : 5
 
 function shortDate(iso) {
@@ -41,12 +42,12 @@ function newsRows(since) {
 }
 
 // 묶음 기준이 되는 날짜(보는 사람의 시간대)
-function localDay(iso) {
+export function localDay(iso) {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
 }
 
-function fullDateTime(iso) {
+export function fullDateTime(iso) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '알 수 없음'
   const pad = (n) => String(n).padStart(2, '0')
@@ -54,7 +55,7 @@ function fullDateTime(iso) {
 }
 
 // 한 줄: 날짜 · 누가 · 무엇 · 바뀐 칸 · 반영 표시. 갈 곳이 있으면 누르면 그리로 간다.
-function Row({ it }) {
+export function Row({ it }) {
   const body = (
     <>
       <span className="recent-date">{shortDate(it.at)}</span>
@@ -67,11 +68,11 @@ function Row({ it }) {
   return <li>{it.to ? <Link className="recent-row" to={it.to}>{body}</Link> : <div className="recent-row">{body}</div>}</li>
 }
 
-export default function RecentChanges() {
+// 최근 활동 전체를 최신순으로 불러온다. 불러오는 중이면 all은 null.
+export function useRecentActivity() {
   const [items, setItems] = useState(null)
   const [proposalItems, setProposalItems] = useState(null)
   const [failed, setFailed] = useState(false)
-  const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
     if (!supabase) {
@@ -169,26 +170,24 @@ export default function RecentChanges() {
   const proposals = (proposalItems || []).map((it) => ({ ...it, label: '제안: ' + it.label }))
   // 제안·새 기능·편집을 한 목록으로 합쳐 최신순으로 둔다.
   const all = items === null ? null : [...proposals, ...news, ...items].sort((a, b) => (a.at < b.at ? 1 : -1))
-  const shown = all && !showAll ? all.slice(0, INITIAL_ROWS) : all || []
+  return { all, failed }
+}
 
+export default function RecentChanges() {
+  const { all, failed } = useRecentActivity()
   return (
     <section className="home-card home-recent" aria-label="최근 활동">
       <div className="home-card-head">
         <h2 className="home-card-title">최근 활동</h2>
-        <span className="home-card-note" title="마지막 배포">{fullDateTime(world.generatedAt)} 배포</span>
+        {all && all.length > 0 && <Link className="home-card-link" to="/activity">전체 {all.length} →</Link>}
       </div>
       {all === null && <p className="muted">불러오는 중…</p>}
       {all && failed && <p className="muted">기록을 불러오지 못했습니다.</p>}
       {all && !failed && all.length === 0 && <p className="muted">최근 {DAYS}일 동안 바뀐 것이 없습니다.</p>}
-      {shown.length > 0 && (
+      {all && all.length > 0 && (
         <ul className="recent-list">
-          {shown.map((it) => <Row key={it.key} it={it} />)}
+          {all.slice(0, INITIAL_ROWS).map((it) => <Row key={it.key} it={it} />)}
         </ul>
-      )}
-      {all && all.length > INITIAL_ROWS && (
-        <button type="button" className="recent-more" onClick={() => setShowAll((v) => !v)}>
-          {showAll ? '접기' : `더 보기 (${all.length - INITIAL_ROWS})`}
-        </button>
       )}
     </section>
   )

@@ -1,6 +1,7 @@
 {
   "recentDays": 7,
   "recentInitialRows": 3,
+  "activityPageRows": 30,
   "weeklyAnswerMaxLength": 200,
   "quizProfileFields": [
     "취미",

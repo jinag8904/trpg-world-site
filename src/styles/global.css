@@ -1676,6 +1676,11 @@ a.recent-row:hover .recent-label { color: var(--accent); }
 .recent-state.is-applied { color: var(--accent); }
 .recent-more { margin-top: 10px; background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 14px; padding: 4px 0; }
 .recent-more:hover { color: var(--accent); }
+/* 최근 활동 페이지: 날짜별 묶음 */
+.activity-day { margin-top: 28px; }
+.activity-day-title { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 700; color: var(--strong); }
+.activity .recent-date { display: none; }
+.activity .recent-detail { padding-left: 0; }
 
 /* 금주의 질문 */
 .weekly-my-actions { margin-left: auto; display: flex; gap: 6px; }
