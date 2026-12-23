@@ -58,7 +58,7 @@ function Row({ it }) {
   const body = (
     <>
       <span className="recent-date">{shortDate(it.at)}</span>
-      {it.who && <span className="recent-who">{it.who}</span>}
+      {it.who && <span className="recent-who" title={it.who}>{it.who}</span>}
       <span className="recent-label">{it.label}</span>
       {it.detail && <span className="recent-detail">{it.detail}</span>}
       {it.applied != null && <span className={`recent-state${it.applied ? ' is-applied' : ''}`}>{it.applied ? '반영됨' : '반영 전'}</span>}

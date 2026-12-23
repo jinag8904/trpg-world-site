@@ -1664,17 +1664,18 @@ a.uq-target:hover { color: var(--accent); border-color: var(--accent); }
 .recent-go { font-size: 13px; color: var(--muted); text-decoration: none; }
 .recent-go:hover { color: var(--accent); }
 .recent-list { list-style: none; margin: 0; padding: 0; }
-.recent-row { display: flex; align-items: baseline; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none; font-size: 14px; }
+.recent-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none; font-size: 14px; }
 a.recent-row:hover .recent-label { color: var(--accent); }
 .recent-date { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 40px; }
-.recent-who { color: var(--soft); }
-.recent-label { color: var(--strong); font-weight: 600; transition: color 0.15s ease; }
-.recent-detail { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 긴 닉네임은 끝을 …로 줄여 인물 이름 자리를 남긴다 */
+.recent-who { max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.recent-label { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; word-break: keep-all; color: var(--strong); font-weight: 600; transition: color 0.15s ease; }
+/* 바뀐 칸은 늘 둘째 줄에 둔다: 닉네임·인물 이름이 길어도 밀려 사라지지 않게 */
+.recent-detail { order: 5; flex-basis: 100%; min-width: 0; padding-left: 50px; color: var(--muted); overflow-wrap: anywhere; }
 .recent-state { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .recent-state.is-applied { color: var(--accent); }
 .recent-more { margin-top: 10px; background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; font-size: 14px; padding: 4px 0; }
 .recent-more:hover { color: var(--accent); }
-@media (max-width: 640px) { .recent-row { flex-wrap: wrap; gap: 4px 10px; } .recent-detail { flex-basis: 100%; order: 5; white-space: normal; } }
 
 /* 금주의 질문 */
 .weekly-my-actions { margin-left: auto; display: flex; gap: 6px; }
