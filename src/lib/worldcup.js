@@ -2,6 +2,7 @@ import topics from '../data/worldcupTopics.json'
 import settings from '../data/settings.json'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
+import { COMMENTS_PER_PAGE } from './quizSocial.js'
 import { groupList, schoolList, groupKeyOf, schoolKeyOf } from './characterGroups.js'
 
 // 이상형 월드컵 (2026-12-23 진이 정함)
@@ -141,6 +142,8 @@ export const roundLabel = (size) => (size === 2 ? '결승' : `${size}강`)
 export const gameLabel = (game) => (game.byes.length ? '예선' : roundLabel(game.round.length))
 
 // ── 순위 ──
+// 순위는 끝까지 불러와 두고, 화면에서 처음에는 RANKING_TOP명만 보여 준다
+const RANKING_ALL = 500
 export const RANKING_TOP = Number(settings.worldcupRankingTop) > 0 ? Number(settings.worldcupRankingTop) : 5
 
 // 이만큼 붙은 인물만 승률 순위에 오른다
@@ -172,7 +175,7 @@ export async function saveVote(topic, slug) {
 // 주제 하나의 상위 RANKING_TOP명 [{ place, character_slug, wins }]. 못 불러오면 null
 export async function loadRanking(topic) {
   if (!supabase) return null
-  const { data, error } = await supabase.rpc('worldcup_ranking', { p_topic: topic, p_limit: RANKING_TOP })
+  const { data, error } = await supabase.rpc('worldcup_ranking', { p_topic: topic, p_limit: RANKING_ALL })
   if (error) {
     console.warn('[월드컵] 순위를 불러오지 못했어요:', error)
     return null
@@ -199,10 +202,53 @@ export const matchesSent = () => matchQueue
 // 주제 하나의 승률 상위 RANKING_TOP명 [{ place, character_slug, wins, matches }]. 못 불러오면 null
 export async function loadWinRates(topic) {
   if (!supabase) return null
-  const { data, error } = await supabase.rpc('worldcup_win_rates', { p_topic: topic, p_min: MIN_MATCHES, p_limit: RANKING_TOP })
+  const { data, error } = await supabase.rpc('worldcup_win_rates', { p_topic: topic, p_min: MIN_MATCHES, p_limit: RANKING_ALL })
   if (error) {
     console.warn('[월드컵] 승률을 불러오지 못했어요:', error)
     return null
   }
   return data || []
 }
+
+// 이 브라우저가 이 주제에서 마지막으로 뽑은 1위. 없거나 불러오지 못하면 null
+export async function loadMyVote(topic) {
+  const voter = voterId()
+  if (!supabase || !voter) return null
+  const { data, error } = await supabase.rpc('my_worldcup_vote', { p_topic: topic, p_voter: voter })
+  if (error) console.warn('[월드컵] 내 우승 기록을 불러오지 못했어요:', error)
+  return error ? null : data
+}
+
+// 댓글 한 쪽(page는 1부터) → { rows, count }, 불러오지 못하면 null
+// 글마다 쓴 사람이 1위로 뽑은 인물(character_slug, 없으면 null)과 내 글인지(mine)가 붙는다.
+export async function loadWorldcupComments(topic, page) {
+  if (!supabase) return null
+  const from = (page - 1) * COMMENTS_PER_PAGE
+  const [list, mine] = await Promise.all([
+    supabase
+      .from('worldcup_comments')
+      .select('id, character_slug, nickname, body, created_at, updated_at', { count: 'exact' })
+      .eq('topic', topic)
+      .order('created_at', { ascending: false })
+      .range(from, from + COMMENTS_PER_PAGE - 1),
+    supabase.rpc('my_worldcup_comments', { p_topic: topic, p_voter: voterId() }),
+  ])
+  if (list.error) {
+    console.warn('[월드컵 댓글] 불러오지 못했어요:', list.error)
+    return null
+  }
+  if (mine.error) console.warn('[월드컵 댓글] 내 글을 확인하지 못했어요:', mine.error)
+  const ids = new Set(mine.data || [])
+  return { rows: (list.data || []).map((r) => ({ ...r, mine: ids.has(r.id) })), count: list.count || 0 }
+}
+
+// 댓글 쓰기·수정·지우기. 되면 true
+async function sendComment(name, args) {
+  if (!supabase) return false
+  const { error } = await supabase.rpc(name, { ...args, p_voter: voterId() })
+  if (error) console.warn(`[월드컵 댓글] ${name}:`, error)
+  return !error
+}
+export const addWorldcupComment = (topic, nickname, body) => sendComment('add_worldcup_comment', { p_topic: topic, p_nickname: nickname, p_body: body })
+export const updateWorldcupComment = (id, body) => sendComment('update_worldcup_comment', { p_id: id, p_body: body })
+export const deleteWorldcupComment = (id) => sendComment('delete_worldcup_comment', { p_id: id })

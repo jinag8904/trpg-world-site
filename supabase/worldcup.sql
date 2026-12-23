@@ -44,7 +44,7 @@ as $$
   where v.topic = p_topic
   group by v.character_slug
   order by count(*) desc, max(v.updated_at) asc
-  limit least(greatest(p_limit, 1), 50);
+  limit least(greatest(p_limit, 1), 500);
 $$;
 
 revoke all on function public.save_worldcup_vote(text, uuid, text) from public;
@@ -122,7 +122,7 @@ as $$
   select (rank() over (order by w::numeric / n desc))::integer, slug, w::integer, n::integer
   from rates
   order by w::numeric / n desc, n desc, slug
-  limit least(greatest(p_limit, 1), 50);
+  limit least(greatest(p_limit, 1), 500);
 $$;
 
 revoke all on function public.save_worldcup_matches(text, uuid, jsonb) from public;
@@ -181,6 +181,7 @@ begin
   end if;
   delete from public.worldcup_votes where topic = p_id::text;
   delete from public.worldcup_matches where topic = p_id::text;
+  delete from public.worldcup_comments where topic = p_id::text;
   delete from public.worldcup_topics where id = p_id;
 end;
 $$;
@@ -189,3 +190,86 @@ revoke all on function public.create_worldcup_topic(text, text[], text[], text, 
 revoke all on function public.delete_worldcup_topic(uuid) from public, anon;
 grant execute on function public.create_worldcup_topic(text, text[], text[], text, text[]) to authenticated;
 grant execute on function public.delete_worldcup_topic(uuid) to authenticated;
+
+-- ── 댓글 (2026-12-24) ──
+-- 로그인 없이 누구나 닉네임과 글을 남긴다. 이 주제를 끝까지 한 적이 있으면 그때의 1위가 함께 남는다(없으면 비워 둔다).
+-- 내 글인지는 브라우저 번호(voter)나 로그인 계정으로 본다. 쓴 사람은 수정·지우기, 진은 모든 글 지우기. 모두 함수로만 하고, voter·user_id 칸은 밖에서 읽지 못한다.
+create table if not exists public.worldcup_comments (
+  id uuid primary key default gen_random_uuid(),
+  topic text not null check (topic ~ '^[a-z0-9_-]{1,40}$'),
+  character_slug text,
+  nickname text not null check (char_length(btrim(nickname)) between 1 and 20),
+  body text not null check (char_length(btrim(body)) between 1 and 200),
+  voter uuid,
+  user_id uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz
+);
+create index if not exists worldcup_comments_topic_created on public.worldcup_comments (topic, created_at desc);
+alter table public.worldcup_comments enable row level security;
+drop policy if exists "worldcup_comments_read" on public.worldcup_comments;
+create policy "worldcup_comments_read" on public.worldcup_comments for select to anon, authenticated using (true);
+revoke all on public.worldcup_comments from anon, authenticated;
+grant select (id, topic, character_slug, nickname, body, created_at, updated_at) on public.worldcup_comments to anon, authenticated;
+
+create or replace function public.add_worldcup_comment(p_topic text, p_voter uuid, p_nickname text, p_body text)
+returns void language plpgsql security definer set search_path = public
+as $$
+begin
+  if p_topic ~ '^[0-9a-f]{8}-' and not exists (select 1 from public.worldcup_topics where id::text = p_topic) then
+    raise exception 'no_topic';
+  end if;
+  insert into public.worldcup_comments (topic, character_slug, nickname, body, voter, user_id)
+    values (p_topic, (select character_slug from public.worldcup_votes where topic = p_topic and voter = p_voter),
+            btrim(p_nickname), btrim(p_body), p_voter, auth.uid());
+end;
+$$;
+
+-- 이 브라우저(voter)가 마지막으로 뽑은 1위. 전에 한 판으로도 1위를 붙여 댓글을 남길 수 있게 보여 준다.
+create or replace function public.my_worldcup_vote(p_topic text, p_voter uuid)
+returns text language sql stable security definer set search_path = public
+as $$
+  select character_slug from public.worldcup_votes where topic = p_topic and voter = p_voter;
+$$;
+
+-- 이 주제에서 내가 쓴 댓글의 id
+create or replace function public.my_worldcup_comments(p_topic text, p_voter uuid)
+returns setof uuid language sql stable security definer set search_path = public
+as $$
+  select id from public.worldcup_comments where topic = p_topic and (voter = p_voter or user_id = auth.uid());
+$$;
+
+create or replace function public.update_worldcup_comment(p_id uuid, p_voter uuid, p_body text)
+returns void language plpgsql security definer set search_path = public
+as $$
+begin
+  update public.worldcup_comments set body = btrim(p_body), updated_at = now()
+    where id = p_id and (voter = p_voter or user_id = auth.uid());
+  if not found then
+    raise exception 'not_your_comment' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+create or replace function public.delete_worldcup_comment(p_id uuid, p_voter uuid)
+returns void language plpgsql security definer set search_path = public
+as $$
+begin
+  delete from public.worldcup_comments
+    where id = p_id and (voter = p_voter or user_id = auth.uid() or public.is_admin());
+  if not found then
+    raise exception 'not_your_comment' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+revoke all on function public.add_worldcup_comment(text, uuid, text, text) from public;
+revoke all on function public.my_worldcup_vote(text, uuid) from public;
+revoke all on function public.my_worldcup_comments(text, uuid) from public;
+revoke all on function public.update_worldcup_comment(uuid, uuid, text) from public;
+revoke all on function public.delete_worldcup_comment(uuid, uuid) from public;
+grant execute on function public.add_worldcup_comment(text, uuid, text, text) to anon, authenticated;
+grant execute on function public.my_worldcup_vote(text, uuid) to anon, authenticated;
+grant execute on function public.my_worldcup_comments(text, uuid) to anon, authenticated;
+grant execute on function public.update_worldcup_comment(uuid, uuid, text) to anon, authenticated;
+grant execute on function public.delete_worldcup_comment(uuid, uuid) to anon, authenticated;

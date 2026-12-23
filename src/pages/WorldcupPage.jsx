@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { imageSrc, centerOnFace } from '../lib/world.js'
+import WorldcupComments from '../components/WorldcupComments.jsx'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
-import { SIZES, TOPICS, useWorldcupTopics, candidatesOf, filterLabel, newGame, pairOf, pick, champion, roundLabel, gameLabel, saveVote, saveMatch, removeMatch, matchesSent, loadRanking, loadWinRates } from '../lib/worldcup.js'
+import { SIZES, TOPICS, useWorldcupTopics, candidatesOf, filterLabel, newGame, pairOf, pick, champion, roundLabel, gameLabel, saveVote, loadMyVote, saveMatch, removeMatch, matchesSent, loadRanking, loadWinRates, RANKING_TOP } from '../lib/worldcup.js'
 
 // 이상형 월드컵 한 주제: 강 고르기 → 대결 → 우승. 순위는 시작 화면과 우승 화면에 나온다.
 export default function WorldcupPage() {
@@ -30,6 +31,16 @@ function Worldcup({ topic }) {
   const game = steps.at(-1)
   const winner = game && champion(game)
 
+  // 전에 끝까지 한 적이 있으면 시작 화면에서도 그 1위로 댓글을 남길 수 있다
+  const [myVote, setMyVote] = useState(null)
+  const started = Boolean(game)
+  useEffect(() => {
+    if (started) return undefined
+    let alive = true
+    loadMyVote(topic.id).then((slug) => alive && setMyVote(slug))
+    return () => { alive = false }
+  }, [topic.id, started])
+
   const start = (size) => setSteps([newGame(candidates, size)])
   // 대결은 고를 때마다 저장하고, 뒤로가기를 하면 그 대결을 뺀다
   const choose = (slug) => {
@@ -50,6 +61,7 @@ function Worldcup({ topic }) {
       {!game && candidates.length < 2 && <p className="muted">지금은 이 조건에 맞는 인물이 부족합니다.</p>}
       {!game && candidates.length >= 2 && <SizePicker count={candidates.length} onStart={start} />}
       {!game && <Ranking topic={topic.id} bySlug={bySlug} />}
+      {!game && <WorldcupComments topic={topic.id} winner={bySlug.get(myVote) || null} bySlug={bySlug} />}
       {game && !winner && <Match game={game} bySlug={bySlug} onChoose={choose} onUndo={steps.length > 1 ? undo : null} />}
       {winner && <Result key={winner} topic={topic.id} character={bySlug.get(winner)} bySlug={bySlug} onUndo={undo} onRestart={() => setSteps([])} />}
     </section>
@@ -120,6 +132,7 @@ function Result({ topic, character, bySlug, onUndo, onRestart }) {
       </div>
     </div>
     {saved && <Ranking topic={topic} bySlug={bySlug} />}
+    {saved && <WorldcupComments topic={topic} winner={character} bySlug={bySlug} />}
     </>
   )
 }
@@ -133,6 +146,7 @@ const RANKINGS = [
 function Ranking({ topic, bySlug }) {
   const [tab, setTab] = useState(RANKINGS[0].id)
   const [loaded, setLoaded] = useState({})
+  const [open, setOpen] = useState(false) // 전체 보기
   useEffect(() => {
     let alive = true
     for (const { id, load } of RANKINGS) load(topic).then((list) => alive && setLoaded((all) => ({ ...all, [id]: list })))
@@ -141,7 +155,8 @@ function Ranking({ topic, bySlug }) {
 
   const { empty, score } = RANKINGS.find((r) => r.id === tab)
   const rows = loaded[tab]
-  const shown = (rows || []).filter((r) => bySlug.has(r.character_slug))
+  const all = (rows || []).filter((r) => bySlug.has(r.character_slug))
+  const shown = open ? all : all.slice(0, RANKING_TOP)
   return (
     <section className="worldcup-ranking">
       <h2 className="quiz-sub-title">순위</h2>
@@ -154,7 +169,7 @@ function Ranking({ topic, bySlug }) {
       {rows === null && <p className="muted">순위를 불러오지 못했습니다.</p>}
       {rows && shown.length === 0 && <p className="muted">{empty}</p>}
       {shown.length > 0 && (
-        <ol className="quiz-ranking-list">
+        <ol className={open ? 'quiz-ranking-list is-open' : 'quiz-ranking-list'} tabIndex={open ? 0 : undefined} aria-label={RANKINGS.find((r) => r.id === tab).label + ' 순위'}>
           {shown.map((r) => (
             <li key={r.character_slug}>
               <span className="quiz-ranking-place">{r.place}</span>
@@ -163,6 +178,9 @@ function Ranking({ topic, bySlug }) {
             </li>
           ))}
         </ol>
+      )}
+      {all.length > RANKING_TOP && (
+        <button type="button" className="link-button worldcup-ranking-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '접기' : `전체 보기 ${all.length}명`}</button>
       )}
     </section>
   )

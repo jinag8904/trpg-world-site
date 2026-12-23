@@ -3041,3 +3041,15 @@ span.school-hex-node { cursor: default; }
   .worldcup-made .quiz-topic { flex-direction: column; gap: 4px; }
   .worldcup-made .quiz-topic-count { text-align: left; }
 }
+
+.worldcup-comment-pick { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; margin-bottom: 4px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.worldcup-comment-pick strong { color: var(--soft); }
+a.worldcup-comment-pick:hover strong { text-decoration: underline; }
+.worldcup-comment-face { flex: none; position: relative; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: var(--surface-2); }
+.worldcup-comment-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.worldcup-comment-tools { margin-left: auto; display: flex; gap: 12px; font-size: 13px; }
+.worldcup-comments li .quiz-comment-form { margin: 4px 0 0; }
+.worldcup-comments li .quiz-comment-actions .button { margin-left: 0; }
+.worldcup-comments li .quiz-comment-actions .button:first-of-type { margin-left: auto; }
+.worldcup-ranking .quiz-ranking-list.is-open { max-height: 420px; overflow-y: auto; }
+.worldcup-ranking-more { margin-top: 10px; }
