@@ -2983,3 +2983,30 @@ span.school-hex-node { cursor: default; }
 .ev-doc .ev-cast-group .ev-cast:has(.ev-cast-empty) { border-color: var(--rule); }
 .ev-cast-empty { font-size: 12px; color: var(--muted); padding: 3px 4px; }
 .ev-doc .ev-cast-empty { color: var(--ink-soft); opacity: 0.8; }
+
+/* 이상형 월드컵 */
+.worldcup-title { margin: 0; font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em; font-size: clamp(22px, 3.4vw, 32px); line-height: 1.35; color: var(--strong); word-break: keep-all; }
+.worldcup-status { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.worldcup-status strong { font-size: 18px; color: var(--accent); }
+.worldcup-status .link-button { margin-left: auto; }
+.worldcup-status .link-button:disabled { opacity: 0.35; cursor: default; }
+.worldcup-match { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.worldcup-pick { appearance: none; min-width: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; color: inherit; font: inherit; cursor: pointer; transition: border-color 0.15s ease; }
+.worldcup-pick:hover, .worldcup-pick:focus-visible { border-color: var(--accent); }
+.worldcup-art { display: block; position: relative; width: 100%; height: min(62vh, 620px); overflow: hidden; background: var(--surface-2); }
+.worldcup-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.worldcup-art.is-placeholder img { object-fit: contain; opacity: 0.5; }
+.worldcup-name { padding: 14px 10px; font-size: 18px; font-weight: 700; text-align: center; color: var(--strong); word-break: keep-all; }
+.worldcup-result { display: flex; flex-direction: column; align-items: center; }
+.worldcup-result-label { margin: 0 0 10px; font-weight: 700; color: var(--accent); }
+.worldcup-result .worldcup-art { max-width: 460px; border-radius: var(--radius); }
+.worldcup-result .worldcup-name { font-size: 26px; padding: 16px 10px 20px; }
+.worldcup-ranking { width: 100%; max-width: 480px; }
+.worldcup-result + .worldcup-ranking { margin: 12px auto 0; }
+.worldcup-ranking .quiz-ranking-name { text-decoration: none; }
+.worldcup-ranking .quiz-ranking-name:hover { color: var(--accent); }
+@media (max-width: 640px) {
+  .worldcup-match { gap: 8px; }
+  .worldcup-art { height: min(48vh, 420px); }
+  .worldcup-name { font-size: 15px; padding: 11px 6px; }
+}

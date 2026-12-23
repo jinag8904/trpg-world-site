@@ -14,6 +14,8 @@ import WeeklyQuestionPage from './pages/WeeklyQuestionPage.jsx'
 import WeeklyArchivePage from './pages/WeeklyArchivePage.jsx'
 import QuizListPage from './pages/QuizListPage.jsx'
 import QuizPage from './pages/QuizPage.jsx'
+import WorldcupListPage from './pages/WorldcupListPage.jsx'
+import WorldcupPage from './pages/WorldcupPage.jsx'
 import PlaylistPage from './pages/PlaylistPage.jsx'
 import ActivityPage from './pages/ActivityPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
@@ -39,6 +41,8 @@ export default function App() {
         <Route path="/weekly/archive" element={<WeeklyArchivePage />} />
         <Route path="/quiz" element={<QuizListPage />} />
         <Route path="/quiz/:topic" element={<QuizPage />} />
+        <Route path="/worldcup" element={<WorldcupListPage />} />
+        <Route path="/worldcup/:topic" element={<WorldcupPage />} />
         <Route path="/playlist" element={<PlaylistPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/admin" element={<AdminPage />} />
