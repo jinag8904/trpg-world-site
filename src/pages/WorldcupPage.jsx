@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { imageSrc, centerOnFace } from '../lib/world.js'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
-import { SIZES, topicOf, newGame, pairOf, pick, champion, roundLabel, saveVote, loadRanking } from '../lib/worldcup.js'
+import { SIZES, topicOf, newGame, pairOf, pick, champion, roundLabel, gameLabel, saveVote, loadRanking } from '../lib/worldcup.js'
 
 // 이상형 월드컵 한 주제: 강 고르기 → 대결 → 우승. 순위는 시작 화면과 우승 화면에 나온다.
 export default function WorldcupPage() {
@@ -46,8 +46,8 @@ function Worldcup({ topic }) {
 function SizePicker({ count, onStart }) {
   return (
     <div className="quiz-counts">
-      {SIZES.filter((n) => n <= count).map((n) => (
-        <button key={n} type="button" className="button" onClick={() => onStart(n)}>{roundLabel(n)}</button>
+      {SIZES.filter((n) => n === 'all' || n <= count).map((n) => (
+        <button key={n} type="button" className="button" onClick={() => onStart(n)}>{n === 'all' ? `전원 ${count}명` : roundLabel(n)}</button>
       ))}
     </div>
   )
@@ -68,8 +68,9 @@ function Match({ game, bySlug, onChoose, onUndo }) {
   return (
     <>
       <div className="worldcup-status">
-        <strong>{roundLabel(game.round.length)}</strong>
+        <strong>{gameLabel(game)}</strong>
         {total > 1 && <span>{game.index + 1} / {total}</span>}
+        {game.byes.length > 0 && <span>부전승 {game.byes.length}명</span>}
         <button type="button" className="link-button" onClick={onUndo || undefined} disabled={!onUndo}>↶ 뒤로가기</button>
       </div>
       <div className="worldcup-match">

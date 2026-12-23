@@ -2,7 +2,7 @@
   "recentDays": 7,
   "recentInitialRows": 3,
   "activityPageRows": 30,
-  "worldcupSizes": [32, 16, 8],
+  "worldcupSizes": ["all", 32, 16, 8],
   "worldcupRankingTop": 5,
   "weeklyAnswerMaxLength": 200,
   "quizProfileFields": [
