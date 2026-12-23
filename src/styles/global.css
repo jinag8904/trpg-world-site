@@ -3053,3 +3053,4 @@ a.worldcup-comment-pick:hover strong { text-decoration: underline; }
 .worldcup-comments li .quiz-comment-actions .button:first-of-type { margin-left: auto; }
 .worldcup-ranking .quiz-ranking-list.is-open { max-height: 420px; overflow-y: auto; }
 .worldcup-ranking-more { margin-top: 10px; }
+.worldcup-comments .like { justify-content: flex-start; margin-top: 8px; }

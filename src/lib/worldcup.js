@@ -220,11 +220,11 @@ export async function loadMyVote(topic) {
 }
 
 // 댓글 한 쪽(page는 1부터) → { rows, count }, 불러오지 못하면 null
-// 글마다 쓴 사람이 1위로 뽑은 인물(character_slug, 없으면 null)과 내 글인지(mine)가 붙는다.
+// 글마다 쓴 사람이 1위로 뽑은 인물(character_slug, 없으면 null), 내 글인지(mine), 하트 수(likes)와 내가 눌렀는지(liked)가 붙는다.
 export async function loadWorldcupComments(topic, page) {
   if (!supabase) return null
   const from = (page - 1) * COMMENTS_PER_PAGE
-  const [list, mine] = await Promise.all([
+  const [list, mine, likes] = await Promise.all([
     supabase
       .from('worldcup_comments')
       .select('id, character_slug, nickname, body, created_at, updated_at', { count: 'exact' })
@@ -232,14 +232,17 @@ export async function loadWorldcupComments(topic, page) {
       .order('created_at', { ascending: false })
       .range(from, from + COMMENTS_PER_PAGE - 1),
     supabase.rpc('my_worldcup_comments', { p_topic: topic, p_voter: voterId() }),
+    supabase.rpc('worldcup_comment_likes_of', { p_topic: topic, p_voter: voterId() }),
   ])
   if (list.error) {
     console.warn('[월드컵 댓글] 불러오지 못했어요:', list.error)
     return null
   }
   if (mine.error) console.warn('[월드컵 댓글] 내 글을 확인하지 못했어요:', mine.error)
+  if (likes.error) console.warn('[월드컵 댓글] 하트를 불러오지 못했어요:', likes.error)
   const ids = new Set(mine.data || [])
-  return { rows: (list.data || []).map((r) => ({ ...r, mine: ids.has(r.id) })), count: list.count || 0 }
+  const likeOf = new Map((likes.data || []).map((l) => [l.comment_id, l]))
+  return { rows: (list.data || []).map((r) => ({ ...r, mine: ids.has(r.id), likes: likeOf.get(r.id)?.likes || 0, liked: Boolean(likeOf.get(r.id)?.liked) })), count: list.count || 0 }
 }
 
 // 댓글 쓰기·수정·지우기. 되면 true
@@ -252,3 +255,5 @@ async function sendComment(name, args) {
 export const addWorldcupComment = (topic, nickname, body) => sendComment('add_worldcup_comment', { p_topic: topic, p_nickname: nickname, p_body: body })
 export const updateWorldcupComment = (id, body) => sendComment('update_worldcup_comment', { p_id: id, p_body: body })
 export const deleteWorldcupComment = (id) => sendComment('delete_worldcup_comment', { p_id: id })
+// 하트 누르기·취소 (LikeButton의 send)
+export const toggleWorldcupCommentLike = (id) => supabase.rpc('toggle_worldcup_comment_like', { p_id: id, p_voter: voterId() })

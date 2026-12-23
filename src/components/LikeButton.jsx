@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 
-// 금주의 질문 답변의 ♥ 숫자 버튼 (supabase/weekly_likes.sql).
-// 로그인한 친구만 누르고, 다시 누르면 취소. 자기 답변이거나 로그인하지 않았으면 숫자만 보인다.
+// ♥ 숫자 버튼. 다시 누르면 취소. canLike가 아니면 숫자만 보인다.
+// 금주의 질문 답변(supabase/weekly_likes.sql)은 로그인한 친구만, 월드컵 댓글(supabase/worldcup.sql)은 누구나 누른다. 자기 글에는 못 누른다.
+// send(id): 창고에 누르기·취소를 보내고 { data: [{ likes, liked }], error }를 돌려준다. 없으면 금주의 질문 답변
 
 const ERRORS = {
   not_member: '로그인한 친구만 누를 수 있어요.',
   own_answer: '자기 답변에는 좋아요를 누를 수 없어요.',
   no_answer: '이번 주 답변이 아니에요.',
+  own_comment: '내 댓글에는 하트를 누를 수 없어요.',
+  no_comment: '지워진 댓글이에요.',
 }
+const sendWeekly = (id) => supabase.rpc('toggle_weekly_like', { p_answer_id: id })
 
-export default function LikeButton({ answerId, likes = 0, liked = false, canLike, onChange }) {
+export default function LikeButton({ answerId, likes = 0, liked = false, canLike, onChange, send = sendWeekly }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const count = Number.isFinite(likes) ? likes : 0
@@ -22,7 +26,7 @@ export default function LikeButton({ answerId, likes = 0, liked = false, canLike
     // 누르자마자 바꿔 보여 주고, 실패하면 되돌린다
     const before = { likes: count, liked }
     onChange?.({ likes: Math.max(0, count + (liked ? -1 : 1)), liked: !liked })
-    const { data, error: err } = await supabase.rpc('toggle_weekly_like', { p_answer_id: answerId })
+    const { data, error: err } = await send(answerId)
     setBusy(false)
     const row = Array.isArray(data) ? data[0] : data
     if (err || !row) {

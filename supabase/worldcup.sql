@@ -273,3 +273,64 @@ grant execute on function public.my_worldcup_vote(text, uuid) to anon, authentic
 grant execute on function public.my_worldcup_comments(text, uuid) to anon, authenticated;
 grant execute on function public.update_worldcup_comment(uuid, uuid, text) to anon, authenticated;
 grant execute on function public.delete_worldcup_comment(uuid, uuid) to anon, authenticated;
+
+-- ── 댓글 하트 (2026-12-24) ──
+-- 로그인 없이 누구나, 댓글 하나에 한 번. 다시 누르면 취소. 내 댓글에는 못 누른다.
+-- 같은 사람인지는 브라우저 번호(voter)나 로그인 계정으로 본다. 누가 눌렀는지는 보여 주지 않는다(표는 아무도 직접 읽지 못하고, 아래 함수로만).
+create table if not exists public.worldcup_comment_likes (
+  comment_id uuid not null references public.worldcup_comments (id) on delete cascade,
+  voter uuid not null,
+  user_id uuid references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (comment_id, voter)
+);
+create unique index if not exists worldcup_comment_likes_user on public.worldcup_comment_likes (comment_id, user_id) where user_id is not null;
+alter table public.worldcup_comment_likes enable row level security;
+revoke all on public.worldcup_comment_likes from anon, authenticated;
+
+-- 주제 하나의 댓글마다 하트 수와 내가 눌렀는지. 하트가 없는 댓글은 나오지 않는다.
+create or replace function public.worldcup_comment_likes_of(p_topic text, p_voter uuid)
+returns table (comment_id uuid, likes integer, liked boolean)
+language sql stable security definer set search_path = public
+as $$
+  select l.comment_id, count(*)::integer, coalesce(bool_or(l.voter = p_voter or l.user_id = auth.uid()), false)
+  from public.worldcup_comment_likes l
+  join public.worldcup_comments c on c.id = l.comment_id
+  where c.topic = p_topic
+  group by l.comment_id;
+$$;
+
+-- 누르기·취소. 바뀐 숫자와 내가 눌렀는지를 돌려준다.
+create or replace function public.toggle_worldcup_comment_like(p_id uuid, p_voter uuid)
+returns table (likes integer, liked boolean)
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_voter uuid := coalesce(p_voter, auth.uid());
+  c public.worldcup_comments;
+  v_liked boolean := false;
+begin
+  if v_voter is null then
+    raise exception 'no_voter' using errcode = 'P0001';
+  end if;
+  select * into c from public.worldcup_comments where id = p_id;
+  if c.id is null then
+    raise exception 'no_comment' using errcode = 'P0001';
+  end if;
+  if c.voter = p_voter or c.user_id = auth.uid() then
+    raise exception 'own_comment' using errcode = 'P0001';
+  end if;
+  delete from public.worldcup_comment_likes l where l.comment_id = p_id and (l.voter = v_voter or l.user_id = auth.uid());
+  if not found then
+    insert into public.worldcup_comment_likes (comment_id, voter, user_id) values (p_id, v_voter, auth.uid())
+      on conflict do nothing;
+    v_liked := true;
+  end if;
+  return query select (select count(*)::integer from public.worldcup_comment_likes l where l.comment_id = p_id), v_liked;
+end;
+$$;
+
+revoke all on function public.worldcup_comment_likes_of(text, uuid) from public;
+revoke all on function public.toggle_worldcup_comment_like(uuid, uuid) from public;
+grant execute on function public.worldcup_comment_likes_of(text, uuid) to anon, authenticated;
+grant execute on function public.toggle_worldcup_comment_like(uuid, uuid) to anon, authenticated;

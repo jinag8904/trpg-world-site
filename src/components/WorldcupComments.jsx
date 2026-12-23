@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../lib/auth.jsx'
 import { imageSrc, centerOnFace } from '../lib/world.js'
-import { loadWorldcupComments, addWorldcupComment, updateWorldcupComment, deleteWorldcupComment } from '../lib/worldcup.js'
+import LikeButton from './LikeButton.jsx'
+import { loadWorldcupComments, addWorldcupComment, updateWorldcupComment, deleteWorldcupComment, toggleWorldcupCommentLike } from '../lib/worldcup.js'
 import {
   cooldownLeft, markCommented, savedNickname, rememberNickname,
   COMMENTS_PER_PAGE, COMMENT_MAX_LENGTH, NICKNAME_MAX_LENGTH,
@@ -63,6 +64,8 @@ export default function WorldcupComments({ topic, winner = null, bySlug }) {
 }
 
 function Comment({ row, picked, canDelete, onRemove, onSaved }) {
+  const [like, setLike] = useState(row) // { likes, liked }
+  useEffect(() => setLike(row), [row])
   const [draft, setDraft] = useState(null) // 고치는 중인 글. null이면 보기
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,7 +94,12 @@ function Comment({ row, picked, canDelete, onRemove, onSaved }) {
         </span>
       </p>
       {picked && <Link className="worldcup-comment-pick" to={`/characters/${picked.slug}`}><Pick character={picked} /></Link>}
-      {draft === null ? <p className="quiz-comment-text">{row.body}</p> : (
+      {draft === null ? (
+        <>
+          <p className="quiz-comment-text">{row.body}</p>
+          <LikeButton answerId={row.id} likes={like.likes} liked={like.liked} canLike={!row.mine} onChange={setLike} send={toggleWorldcupCommentLike} />
+        </>
+      ) : (
         <form className="quiz-comment-form" onSubmit={save}>
           <textarea className="quiz-comment-body" value={draft} maxLength={COMMENT_MAX_LENGTH} rows={2} aria-label="댓글 수정" autoFocus onChange={(e) => setDraft(e.target.value)} />
           <div className="quiz-comment-actions">
