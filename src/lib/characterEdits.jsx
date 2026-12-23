@@ -211,6 +211,8 @@ export const LINE_COLORS = { 초록: '#639922', 파랑: '#378ADD', 분홍: '#D45
 export const LINE_MEANINGS = { 초록: '호감·친구·도움', 파랑: '거래·협력·같은 팀', 분홍: '좋아하는 마음', 갈색: '가족', 빨강: '대립·원수·해침', 회색: '무관심·무시', 노랑: '의식하고 있음' }
 const COLOR_WORDS = Object.keys(LINE_COLORS).join('|')
 const HEAD = /^- \[([^\]]+)\]\(([^)#]+)\.md(?:#[^)]*)?\)\s*(.*)$/
+// 링크 뒤에 올 수 있는 것: '— 선 이름', 빈칸, 선 이름 없이 색만 고른 '(초록)'
+const LABEL_START = new RegExp(`^(—|$|\\((${COLOR_WORDS})\\)$)`)
 const SUB = /^\s+- (접점|속마음|생각):\s*(.*)$/
 const unquoteThought = (t) => t.trim().replace(/^['‘]/, '').replace(/['’]$/, '')
 
@@ -230,8 +232,8 @@ export function parseRelations(markdown, slugs) {
     const parts = subs.map((l) => SUB.exec(l))
     const kinds = parts.map((p) => (p && p[1] === '생각' ? '속마음' : p?.[1]))
     // 입력 줄로 나눌 수 있는 것: 인물 파일 링크로 시작하고, 하위 줄이 접점·속마음 한 줄씩뿐인 관계
-    // 링크 뒤가 '— 선 이름'이나 빈칸이어야 한다 ("[가](가.md), [나](나.md) — …"처럼 여러 사람을 묶은 줄은 그 밖의 관계)
-    const ok = m && slugs.has(m[2]) && /^(—|$)/.test(m[3].trim()) && parts.every(Boolean) && new Set(kinds).size === kinds.length
+    // 링크 뒤가 '— 선 이름'이나 빈칸, 색뿐이어야 한다 ("[가](가.md), [나](나.md) — …"처럼 여러 사람을 묶은 줄은 그 밖의 관계)
+    const ok = m && slugs.has(m[2]) && LABEL_START.test(m[3].trim()) && parts.every(Boolean) && new Set(kinds).size === kinds.length
     if (!ok) {
       others.push(lines.join('\n').trimEnd())
       continue
