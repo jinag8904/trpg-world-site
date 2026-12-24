@@ -85,7 +85,7 @@ export const useThemeSong = () => useContext(ThemeSongContext)
 
 export function ThemeSongProvider({ children }) {
   // current: { slug, name, songs, index, hero, heroInk, seq } — 지금 트는 곡. 없으면 null
-  // seq: 틀 때마다 늘어나는 번호. 같은 곡을 다시 틀어도(반복) 플레이어를 새로 불러오게 한다.
+  // seq: 틀 때마다 늘어나는 번호. 같은 곡을 다시 틀어도(반복) 영상을 처음부터 다시 불러오게 한다.
   const [current, setCurrent] = useState(null)
   // queue: { id, tracks, pos } — 플레이리스트로 틀 때만. tracks는 [{ slug, name, songs, index, hero, heroInk }]
   const [queue, setQueue] = useState(null)
@@ -190,10 +190,22 @@ export function ThemeSongProvider({ children }) {
   // 플레이어가 준비됐다는 소식이 오면 음량을 맞추고 소리를 켠다.
   // 플레이리스트로 틀 때는 곡이 끝났다는 소식(재생 상태 0)이 오면 다음 곡으로 넘어간다.
   const songKey = current ? `${current.slug}-${current.index}-${current.seq}` : ''
+  const videoId = current?.songs[current.index]?.videoId
   const inQueue = Boolean(queue)
+  // 곡이 바뀌어도 플레이어(iframe)는 새로 만들지 않고 loadVideoById로 영상만 바꾼다(2026-12-25).
+  // 다른 탭·앱을 보는 동안에는 브라우저가 새 플레이어의 재생을 막아서, 새로 만들면 다음 곡이 시작되지 않는다.
+  // player: 지금 플레이어(el), 거기에 불러온 곡(key), 명령을 받을 준비가 됐는지(ready)
+  const player = useRef({ el: null, key: '', ready: false })
   useEffect(() => {
     if (!songKey) return
+    const load = () => {
+      player.current.key = songKey
+      command('loadVideoById', [videoId])
+    }
+    if (player.current.el !== frame.current) player.current = { el: frame.current, key: songKey, ready: false }
+    else if (player.current.key !== songKey && player.current.ready) load()
     let ready = false
+    let started = false // 앞 곡의 '끝남' 소식이 늦게 와도 새 곡이 끝난 것으로 보지 않게, 재생이 시작된 뒤에만 센다
     let ended = false
     const onMessage = (e) => {
       if (e.source !== frame.current?.contentWindow) return
@@ -202,18 +214,21 @@ export function ThemeSongProvider({ children }) {
       if (data.event !== 'onReady' && data.event !== 'infoDelivery' && data.event !== 'onStateChange') return
       if (!ready) {
         ready = true
+        player.current.ready = true
+        if (player.current.key !== songKey) load() // 준비되기 전에 곡을 바꿨으면 이제 바꾼다
         command('setVolume', [volumeRef.current])
         command(volumeRef.current === 0 ? 'mute' : 'unMute')
       }
       const state = data.event === 'onStateChange' ? data.info : data.info?.playerState
-      if (inQueue && state === 0 && !ended) {
+      if (state === 1) started = true
+      if (inQueue && state === 0 && started && !ended) {
         ended = true
         step(1, true)
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [songKey, inQueue, step])
+  }, [songKey, videoId, inQueue, step])
 
   const value = { current, queue, repeat, shuffle, volume, play, playQueue, next, prev, stop, setRepeat, setShuffle, setVolume, setSlot, sizes, setSongWidth, pipped, setPipped, away }
   return (
@@ -407,6 +422,8 @@ function Dock({ current, slot, frame, onAway }) {
   }
 
   const song = current.songs[current.index]
+  // 플레이어 주소는 처음 튼 곡으로 고정한다. 주소를 바꾸면 플레이어가 새로 불러와진다(곡 바꾸기는 loadVideoById).
+  const [firstVideoId] = useState(song?.videoId)
   if (!song) return null
   // 유튜브가 "듣고 있다"는 말을 받아야 소식(onReady 등)을 보내 준다.
   const onFrameLoad = () => frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*')
@@ -451,11 +468,10 @@ function Dock({ current, slot, frame, onAway }) {
           </div>
         )}
         <iframe
-          key={`${current.slug}-${current.index}-${current.seq}`}
           ref={frame}
           onLoad={onFrameLoad}
           className="song-dock-player"
-          src={`https://www.youtube-nocookie.com/embed/${song.videoId}?autoplay=1&mute=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
+          src={`https://www.youtube-nocookie.com/embed/${firstVideoId}?autoplay=1&mute=1&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`}
           title={`${current.name} ${title}`}
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
