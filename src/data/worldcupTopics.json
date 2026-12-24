@@ -1,6 +1,6 @@
 [
   { "id": "long_love", "label": "연애 오래 할 것 같은 사람" },
-  { "id": "teammate", "label": "같은 팀으로 만나고 싶은 사람" },
+  { "id": "teammate", "label": "팀으로 만나고 싶은 사람" },
   { "id": "winner", "label": "전투력 최강자" },
-  { "id": "roommate", "label": "룸메이트로 살고 싶은 사람" }
+  { "id": "roommate", "label": "룸메이트로 만나고 싶은 사람" }
 ]
