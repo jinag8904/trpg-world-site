@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { TOPICS, loadRanking, useWorldcupTopics } from '../lib/worldcup.js'
+import { TOPICS, HOME_TOPICS, loadRanking, useWorldcupTopics } from '../lib/worldcup.js'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
 import { shortNameOf } from '../lib/world.js'
 import { shuffle } from '../lib/quiz.js'
 import { Avatar } from '../pages/WeeklyQuestionPage.jsx'
 
-// 홈의 이상형 월드컵: 진이 정한 주제마다 지금 우승 1위를 보여 준다. 친구들이 만든 주제는 '전체' 수에만 넣는다.
+// 홈의 이상형 월드컵: 최신 주제 HOME_TOPICS개와 지금 우승 1위. 순서는 월드컵 주제 목록과 같다(진이 정한 주제가 맨 뒤).
 export default function HomeWorldcup() {
   const characters = useEditedCharacters()
   const { topics: made } = useWorldcupTopics()
@@ -18,8 +18,8 @@ export default function HomeWorldcup() {
         <h2 className="home-card-title">이상형 월드컵</h2>
         <Link className="home-card-link" to="/worldcup">전체 {made ? `${TOPICS.length + made.length} ` : ''}→</Link>
       </div>
-      <ul className="home-worldcup-list">
-        {TOPICS.map((t) => (
+      {made === undefined ? <p className="muted">불러오는 중…</p> : <ul className="home-worldcup-list">
+        {[...(made || []), ...TOPICS].slice(0, HOME_TOPICS).map((t) => (
           <li key={t.id}>
             <Link className="home-worldcup-topic" to={`/worldcup/${t.id}`}>
               <strong>{t.label}</strong>
@@ -27,7 +27,7 @@ export default function HomeWorldcup() {
             </Link>
           </li>
         ))}
-      </ul>
+      </ul>}
     </section>
   )
 }

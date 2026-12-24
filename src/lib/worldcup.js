@@ -146,6 +146,9 @@ export const gameLabel = (game) => (game.byes.length ? '예선' : roundLabel(gam
 const RANKING_ALL = 500
 export const RANKING_TOP = Number(settings.worldcupRankingTop) > 0 ? Number(settings.worldcupRankingTop) : 5
 
+// 홈에 보여 줄 주제 수(최신순)
+export const HOME_TOPICS = Number(settings.worldcupHomeTopics) > 0 ? Number(settings.worldcupHomeTopics) : 6
+
 // 이만큼 붙은 인물만 승률 순위에 오른다
 export const MIN_MATCHES = Number(settings.worldcupMinMatches) > 0 ? Number(settings.worldcupMinMatches) : 5
 

@@ -3,6 +3,7 @@
   "recentInitialRows": 3,
   "activityPageRows": 30,
   "worldcupSizes": ["all", 32, 16, 8],
+  "worldcupHomeTopics": 6,
   "worldcupRankingTop": 5,
   "worldcupMinMatches": 5,
   "worldcupMinCandidates": 4,
