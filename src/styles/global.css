@@ -1181,7 +1181,8 @@ button.button { font: inherit; cursor: pointer; }
 .home-recent { grid-column: 2; grid-row: 1 / span 1; align-self: stretch; }
 .home-people { grid-column: 1 / -1; }
 .home-quick { grid-column: 1; }
-.home-rank { grid-column: 2; }
+.home-rank { grid-column: 2; grid-row: span 2; }
+.home-worldcup { grid-column: 1; }
 .home-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; min-width: 0; }
 .home-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .home-card-title { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; margin: 0; color: var(--strong); }
@@ -1217,6 +1218,14 @@ button.button { font: inherit; cursor: pointer; }
 .home-quick-title { font-size: 14px; font-weight: 600; color: var(--strong); }
 .home-quick-count { position: absolute; top: 14px; right: 14px; font-size: 12px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
 /* 퀴즈 순위 */
+.home-worldcup-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.home-worldcup-topic { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; height: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: var(--strong); font-size: 14px; }
+.home-worldcup-topic:hover { border-color: var(--accent); }
+.home-worldcup-top { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; color: var(--muted); }
+.home-worldcup-faces { display: flex; flex: none; }
+.home-worldcup-top .weekly-avatar { width: 30px; height: 30px; border: 2px solid var(--surface); }
+.home-worldcup-top .weekly-avatar + .weekly-avatar { margin-left: -9px; }
+
 .home-rank-list { list-style: none; margin: 0; padding: 0; }
 .home-rank-list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; font-size: 13px; }
 .home-rank-no { width: 16px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -1225,7 +1234,8 @@ button.button { font: inherit; cursor: pointer; }
 @media (max-width: 899px) {
   .home-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .home-grid > * { grid-column: 1; grid-row: auto; }
-  .home-weekly { order: 1; } .home-people { order: 2; } .home-quick { order: 3; } .home-recent { order: 4; }
+  .home-weekly { order: 1; } .home-people { order: 2; } .home-worldcup { order: 3; } .home-quick { order: 4; } .home-recent { order: 5; }
+  .home-worldcup-list { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .home-rank { display: none; }
   .home-card { padding: 16px; }
   .home-quick { gap: 8px; }
