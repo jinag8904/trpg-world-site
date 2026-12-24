@@ -10,19 +10,6 @@ import { Avatar } from '../pages/WeeklyQuestionPage.jsx'
 export default function HomeWorldcup() {
   const characters = useEditedCharacters()
   const { topics: made } = useWorldcupTopics()
-  // 주제 id → 순위 줄들. 아직 없으면 불러오는 중, null이면 못 불러옴
-  const [rankings, setRankings] = useState({})
-
-  useEffect(() => {
-    let alive = true
-    for (const t of TOPICS) {
-      loadRanking(t.id).then((rows) => alive && setRankings((prev) => ({ ...prev, [t.id]: rows })))
-    }
-    return () => {
-      alive = false
-    }
-  }, [])
-
   const bySlug = useMemo(() => Object.fromEntries(characters.map((c) => [c.slug, c])), [characters])
 
   return (
@@ -36,7 +23,7 @@ export default function HomeWorldcup() {
           <li key={t.id}>
             <Link className="home-worldcup-topic" to={`/worldcup/${t.id}`}>
               <strong>{t.label}</strong>
-              <Top rows={rankings[t.id]} bySlug={bySlug} />
+              <Top topic={t.id} bySlug={bySlug} />
             </Link>
           </li>
         ))}
@@ -45,9 +32,18 @@ export default function HomeWorldcup() {
   )
 }
 
-// 우승 1위. 공동 1위면 얼굴을 겹쳐 FACES명까지 보여 주고, 누구를 보여 줄지는 홈을 열 때마다 무작위로 고른다.
+// 주제 하나의 우승 1위. 홈과 월드컵 주제 목록이 함께 쓴다. 공동 1위면 얼굴을 겹쳐 FACES명까지 보여 주고, 누구를 보여 줄지는 화면을 열 때마다 무작위로 고른다.
 const FACES = 3
-function Top({ rows, bySlug }) {
+export function Top({ topic, bySlug }) {
+  // undefined = 불러오는 중, null = 못 불러옴
+  const [rows, setRows] = useState(undefined)
+  useEffect(() => {
+    let alive = true
+    loadRanking(topic).then((r) => alive && setRows(r))
+    return () => {
+      alive = false
+    }
+  }, [topic])
   const order = useMemo(() => shuffle((rows || []).filter((r) => r.place === 1).map((r) => r.character_slug)), [rows])
   if (rows === undefined) return <span className="home-worldcup-top">불러오는 중…</span>
   if (rows === null) return <span className="home-worldcup-top">순위를 불러오지 못했습니다</span>
