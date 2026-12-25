@@ -9,6 +9,7 @@
   "worldcupMinCandidates": 4,
   "worldcupTopicMaxLength": 40,
   "balanceOptionMaxLength": 60,
+  "balanceHomeQuestions": 2,
   "weeklyAnswerMaxLength": 200,
   "quizProfileFields": [
     "취미",

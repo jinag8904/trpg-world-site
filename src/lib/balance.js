@@ -9,6 +9,8 @@ import { COMMENTS_PER_PAGE } from './quizSocial.js'
 // - 누구나 하나를 고르고, 한 사람당 마지막 선택만 센다. 비율은 고른 뒤에만 보인다.
 // - 같은 사람인지는 월드컵과 같은 브라우저 번호나 로그인 계정으로 본다.
 export const OPTION_MAX_LENGTH = Number(settings.balanceOptionMaxLength) > 0 ? Number(settings.balanceOptionMaxLength) : 60
+// 홈 화면에 보여 줄 최신 질문 수
+export const HOME_QUESTIONS = Number(settings.balanceHomeQuestions) > 0 ? Number(settings.balanceHomeQuestions) : 2
 export const SIDES = ['a', 'b']
 export const optionOf = (q, side) => ({ text: q[`option_${side}`], slug: q[`slug_${side}`] })
 

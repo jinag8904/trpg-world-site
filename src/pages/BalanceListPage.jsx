@@ -20,29 +20,29 @@ export default function BalanceListPage() {
       {questions?.length === 0 && <p className="muted">아직 질문이 없습니다.</p>}
       {questions?.length > 0 && (
         <ul className="quiz-topics">
-          {questions.map((q) => {
-            const result = results[q.id]
-            const rate = percents(result)
-            return (
-              <li key={q.id}>
-                <Link className="quiz-topic balance-card" to={`/balance/${q.id}`}>
-                  {SIDES.map((side) => {
-                    const { text, slug } = optionOf(q, side)
-                    return (
-                      <span key={side} className={`balance-row is-${side}${result?.mine === side ? ' is-mine' : ''}`}>
-                        {bySlug.has(slug) && <Avatar character={bySlug.get(slug)} />}
-                        <strong>{text}</strong>
-                        {rate && <span className="balance-rate">{rate[side]}%</span>}
-                      </span>
-                    )
-                  })}
-                  <span className="balance-count">{result ? `${result.total}명이 골랐음` : '아직 아무도 안 골랐음'}</span>
-                </Link>
-              </li>
-            )
-          })}
+          {questions.map((q) => <li key={q.id}><QuestionCard question={q} result={results[q.id]} bySlug={bySlug} /></li>)}
         </ul>
       )}
     </section>
+  )
+}
+
+// 질문 하나 카드. 홈 카드와 함께 쓴다.
+export function QuestionCard({ question, result, bySlug }) {
+  const rate = percents(result)
+  return (
+    <Link className="quiz-topic balance-card" to={`/balance/${question.id}`}>
+      {SIDES.map((side) => {
+        const { text, slug } = optionOf(question, side)
+        return (
+          <span key={side} className={`balance-row is-${side}${result?.mine === side ? ' is-mine' : ''}`}>
+            {bySlug.has(slug) && <Avatar character={bySlug.get(slug)} />}
+            <strong>{text}</strong>
+            {rate && <span className="balance-rate">{rate[side]}%</span>}
+          </span>
+        )
+      })}
+      <span className="balance-count">{result ? `${result.total}명이 골랐음` : '아직 아무도 안 골랐음'}</span>
+    </Link>
   )
 }
