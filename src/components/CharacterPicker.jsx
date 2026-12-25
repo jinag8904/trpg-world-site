@@ -97,6 +97,7 @@ export default function CharacterPicker({ value, onChange, exclude = null, id, a
       e.preventDefault()
       if (matches[active]) choose(matches[active])
     } else if (e.key === 'Escape') {
+      if (open) e.preventDefault() // 창(dialog) 안에서 쓸 때 목록만 닫히고 창은 남게
       setOpen(false)
       setText(null)
     }

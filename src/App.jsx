@@ -16,6 +16,8 @@ import QuizListPage from './pages/QuizListPage.jsx'
 import QuizPage from './pages/QuizPage.jsx'
 import WorldcupListPage from './pages/WorldcupListPage.jsx'
 import WorldcupPage from './pages/WorldcupPage.jsx'
+import BalanceListPage from './pages/BalanceListPage.jsx'
+import BalancePage from './pages/BalancePage.jsx'
 import PlaylistPage from './pages/PlaylistPage.jsx'
 import ActivityPage from './pages/ActivityPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
@@ -43,6 +45,8 @@ export default function App() {
         <Route path="/quiz/:topic" element={<QuizPage />} />
         <Route path="/worldcup" element={<WorldcupListPage />} />
         <Route path="/worldcup/:topic" element={<WorldcupPage />} />
+        <Route path="/balance" element={<BalanceListPage />} />
+        <Route path="/balance/:id" element={<BalancePage />} />
         <Route path="/playlist" element={<PlaylistPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/admin" element={<AdminPage />} />

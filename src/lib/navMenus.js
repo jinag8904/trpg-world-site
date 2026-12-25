@@ -12,6 +12,7 @@ export const MENUS = [
   { id: 'weekly', to: '/weekly', label: '금주의 질문', icon: 'M4 5h16v11H9l-5 4zM10 9a2 2 0 1 1 2.5 1.9c-.4.2-.5.5-.5 1M12 14h.01' },
   { id: 'quiz', to: '/quiz', label: '퀴즈', newUntil: '2026-12-17', icon: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z' },
   { id: 'worldcup', to: '/worldcup', label: '월드컵', newUntil: '2026-12-30', icon: 'M8 4h8v5a4 4 0 0 1-8 0zM8 5H4v1a4 4 0 0 0 4 4M16 5h4v1a4 4 0 0 1-4 4M12 13v4M8 20h8M10 20v-3h4v3' },
+  { id: 'balance', to: '/balance', label: '밸런스 게임', newUntil: '2027-01-01', icon: 'M12 4v16M8 20h8M5 7h14M5 7l-3 6.5a3 3 0 0 0 6 0zM19 7l-3 6.5a3 3 0 0 0 6 0z' },
   { id: 'playlist', to: '/playlist', label: '테마곡', newUntil: '2026-12-19', icon: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z' },
   { id: 'factions', to: '/factions', label: '세력', icon: 'M5 21V4M5 4h12l-2 4 2 4H5' },
   { id: 'places', to: '/places', label: '장소', icon: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },

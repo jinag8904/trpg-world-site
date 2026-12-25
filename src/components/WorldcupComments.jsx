@@ -13,6 +13,29 @@ import {
 // 내 글은 수정하고 지울 수 있고, 진은 모든 글을 지울 수 있다.
 // winner: 이 사람이 뽑은 1위(방금 우승했거나 전에 뽑은 인물). 아직 끝까지 한 적이 없으면 null이고, 그때는 1위 없이 남는다.
 export default function WorldcupComments({ topic, winner = null, bySlug }) {
+  const pickOf = (row) => {
+    const picked = bySlug.get(row.character_slug)
+    return picked && <Link className="worldcup-comment-pick" to={`/characters/${picked.slug}`}><Pick character={picked} /></Link>
+  }
+  return (
+    <CommentBoard
+      target={topic}
+      api={WORLDCUP_API}
+      pickOf={pickOf}
+      myPick={winner && <span className="worldcup-comment-pick"><Pick character={winner} /></span>}
+      placeholder={winner ? `왜 ${withObject(winner.name)} 뽑았나요?` : '이 주제 어떻게 생각하나요?'}
+    />
+  )
+}
+
+const WORLDCUP_API = {
+  load: loadWorldcupComments, add: addWorldcupComment, update: updateWorldcupComment, remove: deleteWorldcupComment, toggleLike: toggleWorldcupCommentLike,
+}
+
+// 댓글 칸. 월드컵과 밸런스 게임(BalanceComments)이 함께 쓴다.
+// target: 댓글이 달리는 주제·질문의 id, api: { load, add, update, remove, toggleLike }
+// pickOf(row): 글에 붙일 '쓴 사람이 고른 것', myPick: 쓰는 칸에 붙일 '내가 고른 것'
+export function CommentBoard({ target, api, pickOf, myPick, placeholder }) {
   const { isAdmin } = useAuth()
   const [page, setPage] = useState(1)
   const [data, setData] = useState(undefined) // { rows, count }, 불러오지 못하면 null
@@ -20,9 +43,9 @@ export default function WorldcupComments({ topic, winner = null, bySlug }) {
 
   useEffect(() => {
     let alive = true
-    loadWorldcupComments(topic, page).then((d) => alive && setData(d))
+    api.load(target, page).then((d) => alive && setData(d))
     return () => { alive = false }
-  }, [topic, page, reload])
+  }, [api, target, page, reload])
 
   const pages = data ? Math.max(1, Math.ceil(data.count / COMMENTS_PER_PAGE)) : 1
 
@@ -32,7 +55,7 @@ export default function WorldcupComments({ topic, winner = null, bySlug }) {
   }
   const remove = async (row) => {
     if (!window.confirm(`${row.nickname}의 댓글을 지울까요? 되돌릴 수 없습니다.`)) return
-    if (!(await deleteWorldcupComment(row.id))) return window.alert('지우지 못했습니다. 잠시 뒤에 다시 해 주세요.')
+    if (!(await api.remove(row.id))) return window.alert('지우지 못했습니다. 잠시 뒤에 다시 해 주세요.')
     // 그 쪽의 마지막 글이었으면 앞쪽으로 옮긴다
     if (data.rows.length === 1 && page > 1) setPage(page - 1)
     else setReload((n) => n + 1)
@@ -41,14 +64,14 @@ export default function WorldcupComments({ topic, winner = null, bySlug }) {
   return (
     <section className="quiz-comments worldcup-comments">
       <h2 className="quiz-sub-title">댓글{data ? ` ${data.count}` : ''}</h2>
-      <CommentForm topic={topic} winner={winner} onAdded={added} />
+      <CommentForm target={target} add={api.add} myPick={myPick} placeholder={placeholder} onAdded={added} />
       {data === undefined && <p className="muted">불러오는 중…</p>}
       {data === null && <p className="muted">댓글을 불러오지 못했습니다.</p>}
       {data && data.count === 0 && <p className="muted">아직 댓글이 없습니다.</p>}
       {data && data.rows.length > 0 && (
         <ul className="quiz-comment-list">
           {data.rows.map((row) => (
-            <Comment key={row.id} row={row} picked={bySlug.get(row.character_slug)} canDelete={row.mine || isAdmin} onRemove={() => remove(row)} onSaved={() => setReload((n) => n + 1)} />
+            <Comment key={row.id} row={row} api={api} pick={pickOf(row)} canDelete={row.mine || isAdmin} onRemove={() => remove(row)} onSaved={() => setReload((n) => n + 1)} />
           ))}
         </ul>
       )}
@@ -63,7 +86,7 @@ export default function WorldcupComments({ topic, winner = null, bySlug }) {
   )
 }
 
-function Comment({ row, picked, canDelete, onRemove, onSaved }) {
+function Comment({ row, api, pick, canDelete, onRemove, onSaved }) {
   const [like, setLike] = useState(row) // { likes, liked }
   useEffect(() => setLike(row), [row])
   const [draft, setDraft] = useState(null) // 고치는 중인 글. null이면 보기
@@ -75,7 +98,7 @@ function Comment({ row, picked, canDelete, onRemove, onSaved }) {
     const text = draft.trim()
     if (!text) return setNote('내용을 적어 주세요.')
     setBusy(true)
-    const ok = await updateWorldcupComment(row.id, text)
+    const ok = await api.update(row.id, text)
     setBusy(false)
     if (!ok) return setNote('저장하지 못했어요. 잠시 뒤에 다시 해 주세요.')
     setDraft(null)
@@ -93,11 +116,11 @@ function Comment({ row, picked, canDelete, onRemove, onSaved }) {
           {canDelete && draft === null && <button type="button" className="link-button" onClick={onRemove}>지우기</button>}
         </span>
       </p>
-      {picked && <Link className="worldcup-comment-pick" to={`/characters/${picked.slug}`}><Pick character={picked} /></Link>}
+      {pick}
       {draft === null ? (
         <>
           <p className="quiz-comment-text">{row.body}</p>
-          <LikeButton answerId={row.id} likes={like.likes} liked={like.liked} canLike={!row.mine} onChange={setLike} send={toggleWorldcupCommentLike} />
+          <LikeButton answerId={row.id} likes={like.likes} liked={like.liked} canLike={!row.mine} onChange={setLike} send={api.toggleLike} />
         </>
       ) : (
         <form className="quiz-comment-form" onSubmit={save}>
@@ -114,7 +137,7 @@ function Comment({ row, picked, canDelete, onRemove, onSaved }) {
   )
 }
 
-function CommentForm({ topic, winner, onAdded }) {
+function CommentForm({ target, add, myPick, placeholder, onAdded }) {
   const [nickname, setNickname] = useState(savedNickname)
   const [body, setBody] = useState('')
   const [note, setNote] = useState('')
@@ -128,7 +151,7 @@ function CommentForm({ topic, winner, onAdded }) {
     const wait = cooldownLeft()
     if (wait > 0) return setNote(`${wait}초 뒤에 다시 남길 수 있어요.`)
     setBusy(true)
-    const ok = await addWorldcupComment(topic, nick, text)
+    const ok = await add(target, nick, text)
     setBusy(false)
     if (!ok) return setNote('남기지 못했어요. 잠시 뒤에 다시 해 주세요.')
     markCommented()
@@ -140,9 +163,9 @@ function CommentForm({ topic, winner, onAdded }) {
 
   return (
     <form className="quiz-comment-form" onSubmit={submit}>
-      {winner && <span className="worldcup-comment-pick"><Pick character={winner} /></span>}
+      {myPick}
       <input className="quiz-comment-nick" value={nickname} maxLength={NICKNAME_MAX_LENGTH} placeholder="닉네임" aria-label="닉네임" onChange={(e) => setNickname(e.target.value)} />
-      <textarea className="quiz-comment-body" value={body} maxLength={COMMENT_MAX_LENGTH} rows={2} placeholder={winner ? `왜 ${withObject(winner.name)} 뽑았나요?` : '이 주제 어떻게 생각하나요?'} aria-label="댓글 내용" onChange={(e) => setBody(e.target.value)} />
+      <textarea className="quiz-comment-body" value={body} maxLength={COMMENT_MAX_LENGTH} rows={2} placeholder={placeholder} aria-label="댓글 내용" onChange={(e) => setBody(e.target.value)} />
       <div className="quiz-comment-actions">
         <span className="muted">{body.length}/{COMMENT_MAX_LENGTH}</span>
         {note && <span className="quiz-comment-note" role="status">{note}</span>}

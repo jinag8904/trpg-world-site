@@ -3071,3 +3071,30 @@ a.worldcup-comment-pick:hover strong { text-decoration: underline; }
 .worldcup-ranking .quiz-ranking-list.is-open { max-height: 420px; overflow-y: auto; }
 .worldcup-ranking-more { margin-top: 10px; }
 .worldcup-comments .like { justify-content: flex-start; margin-top: 8px; }
+
+/* 밸런스 게임. 두 선택지의 색: a는 강조색, b는 대비되는 색 */
+.balance, .balance-card { --side-a: var(--accent); --side-b: #4A90C8; }
+.is-a { --side: var(--side-a); }
+.is-b { --side: var(--side-b); }
+.balance-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.balance-option { appearance: none; position: relative; min-width: 0; min-height: 220px; padding: 24px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; overflow: hidden; font: inherit; color: var(--strong); background: linear-gradient(to top, color-mix(in srgb, var(--side) 24%, transparent) var(--rate), transparent var(--rate)), var(--surface); border: 2px solid var(--line); border-radius: var(--radius); cursor: pointer; transition: border-color 0.15s ease; }
+.balance-option:hover, .balance-option:focus-visible, .balance-option.is-mine { border-color: var(--side); }
+.balance-option strong { font-size: 20px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.balance-option .weekly-avatar { width: 88px; height: 88px; }
+.balance-option .balance-rate { font-size: 30px; }
+.balance-rate { font-weight: 800; color: var(--side); font-variant-numeric: tabular-nums; }
+.balance-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.balance-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border-left: 3px solid var(--side); }
+.balance-row.is-mine { background: color-mix(in srgb, var(--side) 14%, transparent); }
+.balance-row strong { flex: 1; min-width: 0; font-size: 16px; line-height: 1.4; color: var(--strong); word-break: keep-all; overflow-wrap: anywhere; }
+.balance-row .weekly-avatar { width: 36px; height: 36px; }
+.balance-count { margin-top: auto; font-size: 13px; color: var(--muted); }
+.balance-side { justify-self: start; display: inline-block; max-width: 100%; margin-bottom: 4px; padding: 2px 8px; border-left: 3px solid var(--side); font-size: 13px; color: var(--soft); overflow-wrap: anywhere; }
+.balance-field { display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 640px) {
+  .balance-options { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .balance-option { min-height: 130px; padding: 16px; gap: 8px; background: linear-gradient(to right, color-mix(in srgb, var(--side) 24%, transparent) var(--rate), transparent var(--rate)), var(--surface); }
+  .balance-option strong { font-size: 17px; }
+  .balance-option .weekly-avatar { width: 60px; height: 60px; }
+  .balance-option .balance-rate { font-size: 24px; }
+}

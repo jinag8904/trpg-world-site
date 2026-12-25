@@ -152,9 +152,9 @@ export const HOME_TOPICS = Number(settings.worldcupHomeTopics) > 0 ? Number(sett
 // 이만큼 붙은 인물만 승률 순위에 오른다
 export const MIN_MATCHES = Number(settings.worldcupMinMatches) > 0 ? Number(settings.worldcupMinMatches) : 5
 
-// 이 브라우저의 무작위 번호. 저장소를 못 쓰면 null(그때는 저장하지 않는다).
+// 이 브라우저의 무작위 번호. 저장소를 못 쓰면 null(그때는 저장하지 않는다). 밸런스 게임(balance.js)도 같은 번호를 쓴다.
 const VOTER_KEY = 'worldcup-voter'
-function voterId() {
+export function voterId() {
   try {
     let id = localStorage.getItem(VOTER_KEY)
     if (!id) {
