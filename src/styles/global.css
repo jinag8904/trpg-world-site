@@ -3036,8 +3036,7 @@ span.school-hex-node { cursor: default; }
 .worldcup-list .home-worldcup-top { gap: 14px; min-height: 76px; margin-top: auto; padding-top: 10px; font-size: 16px; font-weight: 600; color: var(--soft); }
 .worldcup-list .home-worldcup-top .weekly-avatar { width: 76px; height: 76px; }
 .worldcup-list .home-worldcup-top .weekly-avatar + .weekly-avatar { margin-left: -26px; }
-.worldcup-made { position: relative; }
-.worldcup-made .link-button { position: absolute; right: 16px; bottom: 14px; }
+.worldcup-delete { margin-top: 32px; }
 .worldcup-form { display: flex; flex-direction: column; gap: 12px; }
 .worldcup-dialog-wide { width: min(760px, calc(100vw - 32px)); }
 /* 인물이 많아 창이 길어져도 후보 수와 만들기 단추는 늘 아래에 보인다 */

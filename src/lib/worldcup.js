@@ -9,7 +9,7 @@ import { groupList, schoolList, groupKeyOf, schoolKeyOf } from './characterGroup
 // - 주제는 진이 정한 것(src/data/worldcupTopics.json)과 로그인한 친구가 만든 것(창고 worldcup_topics)이 있다. 모든 주제에 창작자가 있는 모든 인물이 후보로 나온다.
 // - 32강·16강·8강(settings.worldcupSizes) 중에서 고르고, 후보는 할 때마다 무작위로 뽑는다.
 // - "all"은 전원 참가. 예선을 치러 2의 거듭제곱으로 줄이고, 예선에 안 뽑힌 인물은 부전승으로 올라간다.
-// - 순위(supabase/worldcup.sql): 로그인 없이 우승 인물만 저장하고, 브라우저마다 주제별 마지막 결과 하나만 센다.
+// - 순위(supabase/worldcup.sql): 로그인 없이 우승 인물만 저장하고, 끝까지 한 판마다 하나씩 모두 센다(2026-12-25 진이 정함).
 // - 승률: 고를 때마다 대결을 저장하고(뒤로가기를 하면 뺀다), 브라우저마다 같은 두 인물의 대결은 마지막 선택만 센다. 부전승은 대결이 아니다.
 // 후보를 나누지 않음 = 전원
 export const NO_FILTER = { group_ids: [], school_ids: [], gender: null, character_slugs: [] }
@@ -167,10 +167,11 @@ function voterId() {
   }
 }
 
-export async function saveVote(topic, slug) {
+// game = 이번 판의 번호(uuid). 뒤로가기로 1위를 바꾸면 같은 판의 기록이 바뀐다
+export async function saveVote(topic, slug, game) {
   const voter = voterId()
   if (!supabase || !voter) return false
-  const { error } = await supabase.rpc('save_worldcup_vote', { p_topic: topic, p_voter: voter, p_slug: slug })
+  const { error } = await supabase.rpc('save_worldcup_vote', { p_topic: topic, p_voter: voter, p_slug: slug, p_game: game })
   if (error) console.warn('[월드컵] 결과를 저장하지 못했어요:', error)
   return !error
 }

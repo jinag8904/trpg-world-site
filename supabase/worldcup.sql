@@ -2,7 +2,7 @@
 -- Supabase 대시보드 → SQL Editor에 이 파일 내용을 통째로 붙여 넣고 Run 한다. 여러 번 실행해도 망가지지 않는다.
 -- schema.sql, site_characters.sql을 먼저 실행해 둔 창고에서 돌린다.
 --
--- 로그인 없이 누구나 한다. 사람은 브라우저가 만든 무작위 번호(voter)로 구분하고, 주제마다 마지막 우승 인물 하나만 센다.
+-- 로그인 없이 누구나 한다. 사람은 브라우저가 만든 무작위 번호(voter)로 구분하고, 끝까지 한 판마다 우승을 하나씩 센다(2026-12-25 진이 정함. 그 전에는 주제마다 마지막 하나만).
 -- 표는 아무도 직접 읽고 쓰지 못한다(번호가 새지 않게). 저장과 순위는 아래 두 함수로만 한다.
 
 create table if not exists public.worldcup_votes (
@@ -15,7 +15,14 @@ create table if not exists public.worldcup_votes (
 alter table public.worldcup_votes enable row level security;
 revoke all on public.worldcup_votes from anon, authenticated;
 
-create or replace function public.save_worldcup_vote(p_topic text, p_voter uuid, p_slug text)
+-- 판 번호(game). 같은 판에서 뒤로가기로 1위를 바꾸면 그 판의 기록만 바뀐다.
+alter table public.worldcup_votes add column if not exists game uuid not null default gen_random_uuid();
+alter table public.worldcup_votes drop constraint if exists worldcup_votes_pkey;
+alter table public.worldcup_votes add constraint worldcup_votes_pkey primary key (topic, voter, game);
+
+-- p_game이 없으면(옛 화면) 새 판으로 센다
+drop function if exists public.save_worldcup_vote(text, uuid, text);
+create or replace function public.save_worldcup_vote(p_topic text, p_voter uuid, p_slug text, p_game uuid default null)
 returns void
 language plpgsql security definer set search_path = public
 as $$
@@ -28,9 +35,9 @@ begin
      and not exists (select 1 from public.site_characters where slug = p_slug) then
     raise exception '없는 인물입니다: %', p_slug;
   end if;
-  insert into public.worldcup_votes (topic, voter, character_slug)
-    values (p_topic, p_voter, p_slug)
-    on conflict (topic, voter) do update set character_slug = excluded.character_slug, updated_at = now();
+  insert into public.worldcup_votes (topic, voter, character_slug, game)
+    values (p_topic, p_voter, p_slug, coalesce(p_game, gen_random_uuid()))
+    on conflict (topic, voter, game) do update set character_slug = excluded.character_slug, updated_at = now();
 end;
 $$;
 
@@ -47,9 +54,9 @@ as $$
   limit least(greatest(p_limit, 1), 500);
 $$;
 
-revoke all on function public.save_worldcup_vote(text, uuid, text) from public;
+revoke all on function public.save_worldcup_vote(text, uuid, text, uuid) from public;
 revoke all on function public.worldcup_ranking(text, integer) from public;
-grant execute on function public.save_worldcup_vote(text, uuid, text) to anon, authenticated;
+grant execute on function public.save_worldcup_vote(text, uuid, text, uuid) to anon, authenticated;
 grant execute on function public.worldcup_ranking(text, integer) to anon, authenticated;
 
 -- ── 승률 (2026-12-23) ──
@@ -220,7 +227,7 @@ begin
     raise exception 'no_topic';
   end if;
   insert into public.worldcup_comments (topic, character_slug, nickname, body, voter, user_id)
-    values (p_topic, (select character_slug from public.worldcup_votes where topic = p_topic and voter = p_voter),
+    values (p_topic, (select character_slug from public.worldcup_votes where topic = p_topic and voter = p_voter order by updated_at desc limit 1),
             btrim(p_nickname), btrim(p_body), p_voter, auth.uid());
 end;
 $$;
@@ -229,7 +236,7 @@ $$;
 create or replace function public.my_worldcup_vote(p_topic text, p_voter uuid)
 returns text language sql stable security definer set search_path = public
 as $$
-  select character_slug from public.worldcup_votes where topic = p_topic and voter = p_voter;
+  select character_slug from public.worldcup_votes where topic = p_topic and voter = p_voter order by updated_at desc limit 1;
 $$;
 
 -- 이 주제에서 내가 쓴 댓글의 id

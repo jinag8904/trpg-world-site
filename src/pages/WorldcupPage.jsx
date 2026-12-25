@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { imageSrc, centerOnFace } from '../lib/world.js'
+import { friendlyError } from '../lib/supabase.js'
+import { useAuth } from '../lib/auth.jsx'
 import WorldcupComments from '../components/WorldcupComments.jsx'
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
-import { SIZES, TOPICS, useWorldcupTopics, candidatesOf, filterLabel, newGame, pairOf, pick, champion, roundLabel, gameLabel, saveVote, loadMyVote, saveMatch, removeMatch, matchesSent, loadRanking, loadWinRates, RANKING_TOP } from '../lib/worldcup.js'
+import { SIZES, TOPICS, useWorldcupTopics, candidatesOf, filterLabel, newGame, pairOf, pick, champion, roundLabel, gameLabel, saveVote, loadMyVote, saveMatch, removeMatch, matchesSent, loadRanking, loadWinRates, deleteTopic, RANKING_TOP } from '../lib/worldcup.js'
 
 // 이상형 월드컵 한 주제: 강 고르기 → 대결 → 우승. 순위는 시작 화면과 우승 화면에 나온다.
 export default function WorldcupPage() {
@@ -41,7 +43,11 @@ function Worldcup({ topic }) {
     return () => { alive = false }
   }, [topic.id, started])
 
-  const start = (size) => setSteps([newGame(candidates, size)])
+  const gameId = useRef(null)
+  const start = (size) => {
+    gameId.current = crypto.randomUUID()
+    setSteps([newGame(candidates, size)])
+  }
   // 대결은 고를 때마다 저장하고, 뒤로가기를 하면 그 대결을 뺀다
   const choose = (slug) => {
     const next = pick(game, slug)
@@ -62,9 +68,33 @@ function Worldcup({ topic }) {
       {!game && candidates.length >= 2 && <SizePicker count={candidates.length} onStart={start} />}
       {!game && <Ranking topic={topic.id} bySlug={bySlug} />}
       {!game && <WorldcupComments topic={topic.id} winner={bySlug.get(myVote) || null} bySlug={bySlug} />}
+      {!game && topic.created_at && <DeleteTopic topic={topic} />}
       {game && !winner && <Match game={game} bySlug={bySlug} onChoose={choose} onUndo={steps.length > 1 ? undo : null} />}
-      {winner && <Result key={winner} topic={topic.id} character={bySlug.get(winner)} bySlug={bySlug} onUndo={undo} onRestart={() => setSteps([])} />}
+      {winner && <Result key={winner} topic={topic.id} gameId={gameId.current} character={bySlug.get(winner)} bySlug={bySlug} onUndo={undo} onRestart={() => setSteps([])} />}
     </section>
+  )
+}
+
+// 친구가 만든 주제 지우기. 만든 사람과 관리자에게만 보이고, 잘못 누르지 않게 시작 화면 맨 아래에 둔다.
+function DeleteTopic({ topic }) {
+  const { userId, isAdmin } = useAuth()
+  const navigate = useNavigate()
+  const [error, setError] = useState('')
+  if (!isAdmin && !(userId && userId === topic.user_id)) return null
+
+  async function remove() {
+    if (!window.confirm(`'${topic.label}' 주제를 지울까요?\n우승·승률 기록도 함께 지워지고 되돌릴 수 없습니다.`)) return
+    setError('')
+    const { error: err } = await deleteTopic(topic.id)
+    if (err) return setError(friendlyError(err))
+    navigate('/worldcup', { replace: true })
+  }
+
+  return (
+    <div className="worldcup-delete">
+      <button type="button" className="link-button" onClick={remove}>이 주제 지우기</button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>
   )
 }
 
@@ -110,14 +140,14 @@ function Match({ game, bySlug, onChoose, onUndo }) {
   )
 }
 
-function Result({ topic, character, bySlug, onUndo, onRestart }) {
+function Result({ topic, gameId, character, bySlug, onUndo, onRestart }) {
   // 우승 인물과 마지막 대결까지 저장한 뒤에 순위를 불러와야 이번 결과까지 보인다
   const [saved, setSaved] = useState(false)
   useEffect(() => {
     let alive = true
-    Promise.all([saveVote(topic, character.slug), matchesSent()]).then(() => alive && setSaved(true))
+    Promise.all([saveVote(topic, character.slug, gameId), matchesSent()]).then(() => alive && setSaved(true))
     return () => { alive = false }
-  }, [topic, character.slug])
+  }, [topic, gameId, character.slug])
 
   return (
     <>
