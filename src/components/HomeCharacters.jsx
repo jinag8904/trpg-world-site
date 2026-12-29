@@ -6,7 +6,8 @@ import { shuffle } from '../lib/quiz.js'
 import { Avatar } from '../pages/WeeklyQuestionPage.jsx'
 import settings from '../data/settings.json'
 
-// 홈의 인물 둘러보기: 최근 며칠 안에 편집된 인물을 먼저(점 표시, 최근 것부터), 나머지는 들어올 때마다 무작위.
+// 홈의 인물 둘러보기: 최근 며칠 안에 편집된 인물을 먼저(최근 것부터), 나머지는 들어올 때마다 무작위.
+// 노란 점은 아직 검증하지 않은 편집이 있는 인물 (편집 화면의 점과 같은 뜻).
 // 기간은 recentDays, 보일 얼굴 수는 homeCharacterCount(src/data/settings.json).
 const DAYS = Number(settings.recentDays) > 0 ? Number(settings.recentDays) : 7
 const COUNT = Number(settings.homeCharacterCount) > 0 ? Number(settings.homeCharacterCount) : 12
@@ -29,7 +30,8 @@ export default function HomeCharacters() {
     const bySlug = Object.fromEntries(characters.map((c) => [c.slug, c]))
     const recentChars = recent.map((s) => bySlug[s]).filter(Boolean)
     const rest = randomOrder.filter((s) => !recent.includes(s)).map((s) => bySlug[s]).filter(Boolean)
-    return [...recentChars.map((c) => ({ c, isNew: true })), ...rest.map((c) => ({ c, isNew: false }))].slice(0, COUNT)
+    const waiting = new Set((rows || []).filter((r) => r && !r.verified_at).map((r) => r.character_slug))
+    return [...recentChars, ...rest].slice(0, COUNT).map((c) => ({ c, isWaiting: waiting.has(c.slug) }))
   }, [characters, rows, randomOrder])
 
   return (
@@ -39,12 +41,12 @@ export default function HomeCharacters() {
         <Link className="home-card-link" to="/characters">전체 {characters.length} →</Link>
       </div>
       <ul className="home-people-row">
-        {list.map(({ c, isNew }) => (
+        {list.map(({ c, isWaiting }) => (
           <li key={c.slug}>
             <Link className="home-person" to={`/characters/${c.slug}`}>
               <span className="home-person-face">
                 <Avatar character={c} />
-                {isNew && <i className="home-person-dot" aria-label="최근 바뀜" />}
+                {isWaiting && <i className="home-person-dot" title="검증 전 수정" aria-label="검증 전 수정" />}
               </span>
               <span className="home-person-name">{shortNameOf(c)}</span>
             </Link>
