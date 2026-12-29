@@ -318,7 +318,6 @@ export default function CharacterDetailPage() {
 const pathOf = (c) => `/characters/${c.slug}`
 
 function CharacterPager({ slug, allCharacters, editing }) {
-  const navigate = useNavigate()
   const { prev, next } = useMemo(() => {
     const list = allCharacters
       .filter((c) => world.files[`characters/${c.slug}.md`])
@@ -327,38 +326,47 @@ function CharacterPager({ slug, allCharacters, editing }) {
     if (i < 0 || list.length < 2) return {}
     return { prev: list[(i - 1 + list.length) % list.length], next: list[(i + 1) % list.length] }
   }, [allCharacters, slug])
+  if (!prev) return null
+  const item = (c) => ({ to: pathOf(c), name: c.name, label: shortNameOf(c), face: c })
+  return <Pager what="인물" prev={item(prev)} next={item(next)} noKeys={editing} />
+}
 
+// 넘기기 모양과 ← → 키. 창작자 분석 결과지(CreatorPage)도 함께 쓴다.
+// prev·next: { to: 주소, name: 읽어 줄 이름, label: 보이는 이름, face: 얼굴을 보여 줄 인물(없으면 실루엣) }
+export function Pager({ what, prev, next, noKeys }) {
+  const navigate = useNavigate()
+  const prevTo = prev.to
+  const nextTo = next.to
   useEffect(() => {
-    if (!prev || editing) return
+    if (noKeys) return
     const onKey = (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
       const t = e.target
       if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      if (e.key === 'ArrowLeft') navigate(pathOf(prev))
-      else if (e.key === 'ArrowRight') navigate(pathOf(next))
+      if (e.key === 'ArrowLeft') navigate(prevTo)
+      else if (e.key === 'ArrowRight') navigate(nextTo)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [prev, next, editing, navigate])
+  }, [prevTo, nextTo, noKeys, navigate])
 
-  if (!prev) return null
-  const side = (c, dir) => (
-    <Link to={pathOf(c)} className={`char-pager-side ${dir}`} aria-label={`${dir === 'prev' ? '이전' : '다음'} 인물: ${c.name}`}>
+  const side = ({ to, name, label, face: c }, dir) => (
+    <Link to={to} className={`char-pager-side ${dir}`} aria-label={`${dir === 'prev' ? '이전' : '다음'} ${what}: ${name}`}>
       <span className="char-pager-arrow" aria-hidden="true">{dir === 'prev' ? '‹' : '›'}</span>
       <span className="char-pager-peek" aria-hidden="true">
-        <span className={c.illustration ? 'char-pager-face' : 'char-pager-face is-placeholder'}>
-          <img key={c.slug} src={imageSrc(c.illustrationSmall || c.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => c.illustration && centerOnFace(e.currentTarget, c.illustrationFace)} />
+        <span className={c?.illustration ? 'char-pager-face' : 'char-pager-face is-placeholder'}>
+          <img key={to} src={imageSrc(c?.illustrationSmall || c?.illustration || 'silhouette.svg')} alt="" loading="lazy" onLoad={(e) => c?.illustration && centerOnFace(e.currentTarget, c.illustrationFace)} />
         </span>
-        <span className="char-pager-name">{shortNameOf(c)}</span>
+        <span className="char-pager-name">{label}</span>
       </span>
     </Link>
   )
   return (
     <>
-      {createPortal(<nav className="char-pager" aria-label="다른 인물로 넘어가기">{side(prev, 'prev')}{side(next, 'next')}</nav>, document.body)}
-      <nav className="char-pager-row" aria-label="다른 인물로 넘어가기">
-        <Link to={pathOf(prev)}><span aria-hidden="true">‹</span> {shortNameOf(prev)}</Link>
-        <Link to={pathOf(next)}>{shortNameOf(next)} <span aria-hidden="true">›</span></Link>
+      {createPortal(<nav className="char-pager" aria-label={`다른 ${what}로 넘어가기`}>{side(prev, 'prev')}{side(next, 'next')}</nav>, document.body)}
+      <nav className="char-pager-row" aria-label={`다른 ${what}로 넘어가기`}>
+        <Link to={prev.to}><span aria-hidden="true">‹</span> {prev.label}</Link>
+        <Link to={next.to}>{next.label} <span aria-hidden="true">›</span></Link>
       </nav>
     </>
   )

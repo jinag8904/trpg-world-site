@@ -3139,7 +3139,7 @@ a.worldcup-comment-pick:hover strong { text-decoration: underline; }
   .creator-poster-text strong { font-size: 19px; }
   .creator-poster-summary { font-size: 12.5px; }
   }
-.creator-page { max-width: 760px; }
+.creator-page { width: 100%; max-width: 760px; margin-inline: auto; }
 .creator-back { margin: 0; font-size: 14px; }
 .creator-head { display: flex; align-items: center; gap: 26px; padding: 28px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(120deg, color-mix(in srgb, var(--creator, var(--accent)) 20%, var(--surface)), var(--surface) 70%); }
 .creator-head p { margin: 0; }

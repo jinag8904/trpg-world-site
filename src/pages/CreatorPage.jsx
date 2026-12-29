@@ -4,6 +4,7 @@ import { byHue, creatorStats, reviewOf, STYLE_STEPS, STYLES, TENDENCIES } from '
 import { useEditedCharacters } from '../lib/characterEdits.jsx'
 import { shortNameOf } from '../lib/world.js'
 import { Avatar } from './WeeklyQuestionPage.jsx'
+import { Pager } from './CharacterDetailPage.jsx'
 
 // 창작자 한 명의 결과지: 유형 → 총평 → 작풍 → 양쪽 막대 → 테마색 → 창작자 궁합
 export default function CreatorPage() {
@@ -22,6 +23,12 @@ export default function CreatorPage() {
   const review = reviewOf(creator.name)
   const face = creator.characters.find((c) => c.slug === review?.character)
   const colors = byHue(creator.characters)
+  // 앞뒤 창작자. 순서는 첫 화면 포스터와 같고 끝에서는 처음으로 돌아간다.
+  const at = creators.indexOf(creator)
+  const pagerItem = (step) => {
+    const c = creators[(at + step + creators.length) % creators.length]
+    return { to: `/creators/${encodeURIComponent(c.name)}`, name: c.name, label: c.name, face: c.characters.find((x) => x.slug === reviewOf(c.name)?.character) }
+  }
   return (
     <section className="page creator-page">
       <p className="creator-back"><Link to="/creators">← 창작자 분석</Link></p>
@@ -34,6 +41,7 @@ export default function CreatorPage() {
           {face && <p className="creator-face-name">대표 캐릭터 <Link to={`/characters/${face.slug}`}>{face.name}</Link></p>}
         </div>
       </header>
+      {creators.length > 1 && <Pager what="창작자" prev={pagerItem(-1)} next={pagerItem(1)} />}
 
       <dl className="creator-numbers">
         <div><dt>캐릭터</dt><dd>{creator.characters.length}명</dd></div>
