@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import world from '../lib/world.js'
 import { supabase } from '../lib/supabase.js'
@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth.jsx'
 import { setTheme, useTheme } from '../lib/theme.js'
 import { MENUS, isNew } from '../lib/navMenus.js'
 import { useBottomTabs, useSideNavClosed } from '../lib/userPrefs.js'
-import SideNav, { SideToggleIcon } from './SideNav.jsx'
+import SideNav, { MenuIcon, SideToggleIcon } from './SideNav.jsx'
 import BottomTabs from './BottomTabs.jsx'
 import MoreSheet from './MoreSheet.jsx'
 import SiteSearch, { SearchIcon } from './SiteSearch.jsx'
@@ -30,6 +30,7 @@ function useWide() {
 
 export default function Layout({ children }) {
   const location = useLocation()
+  const navigate = useNavigate()
   const [moreOpen, setMoreOpen] = useState(false)
   const { member, session } = useAuth()
   const theme = useTheme()
@@ -86,20 +87,36 @@ export default function Layout({ children }) {
       <span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
     </button>
   )
+  // 뒤로가기·새로고침 (2026-12-29). 앱으로 설치하면 브라우저 버튼이 없어서 사이트 안에 둔다.
+  // 라우터가 history.state.idx에 몇 번째 화면인지 적어 둔다. 0이면 돌아갈 화면이 없어 뒤로가기를 막는다.
+  const historyButtons = (
+    <span className="history-buttons">
+      <button type="button" onClick={() => navigate(-1)} disabled={!(window.history.state?.idx > 0)} aria-label="뒤로가기" title="뒤로가기">
+        <MenuIcon d="M15 5l-7 7 7 7" size={18} />
+      </button>
+      <button type="button" onClick={() => window.location.reload()} aria-label="새로고침" title="새로고침">
+        <MenuIcon d="M20 12a8 8 0 1 1-2.4-5.7M20 3.5V8h-4.5" size={18} />
+      </button>
+    </span>
+  )
   const moreNew = MENUS.some((m) => !tabs.includes(m.id) && isNew(m))
 
   return (
     <div className={wide && sideClosed ? 'shell side-closed' : 'shell'}>
-      {wide && !sideClosed && <SideNav tabs={tabs} account={account} themeButton={themeButton} onClose={toggleSide} onSearch={() => setSearchOpen(true)} />}
+      {wide && !sideClosed && <SideNav tabs={tabs} account={account} themeButton={themeButton} historyButtons={historyButtons} onClose={toggleSide} onSearch={() => setSearchOpen(true)} />}
       {wide && sideClosed && (
-        <button type="button" className="side-open" onClick={toggleSide} aria-label="메뉴 열기" title="메뉴 열기">
-          <SideToggleIcon />
-        </button>
+        <div className="side-closed-tools">
+          <button type="button" className="side-open" onClick={toggleSide} aria-label="메뉴 열기" title="메뉴 열기">
+            <SideToggleIcon />
+          </button>
+          {historyButtons}
+        </div>
       )}
       <div className="shell-body">
         {!wide && (
           <header className="topbar">
             <div className="topbar-inner">
+              {historyButtons}
               <NavLink to="/" className="brand">
                 <span className="brand-mark" aria-hidden="true">◆</span>
                 {world.worldTitle.replace(' (임시 이름)', '')}

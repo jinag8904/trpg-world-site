@@ -24,7 +24,7 @@ export function SideToggleIcon() {
   )
 }
 
-export default function SideNav({ tabs, account, themeButton, onClose, onSearch }) {
+export default function SideNav({ tabs, account, themeButton, historyButtons, onClose, onSearch }) {
   const { pathname } = useLocation()
   const top = [HOME, ...tabs.map(menuById)]
   const rest = MENUS.filter((m) => !tabs.includes(m.id))
@@ -42,6 +42,7 @@ export default function SideNav({ tabs, account, themeButton, onClose, onSearch 
           <span className="brand-mark" aria-hidden="true">◆</span>
           {world.worldTitle.replace(' (임시 이름)', '')}
         </NavLink>
+        {historyButtons}
         <button type="button" className="side-close" onClick={onClose} aria-label="메뉴 닫기" title="메뉴 닫기">
           <SideToggleIcon />
         </button>

@@ -18,6 +18,8 @@ import WorldcupListPage from './pages/WorldcupListPage.jsx'
 import WorldcupPage from './pages/WorldcupPage.jsx'
 import BalanceListPage from './pages/BalanceListPage.jsx'
 import BalancePage from './pages/BalancePage.jsx'
+import CreatorListPage from './pages/CreatorListPage.jsx'
+import CreatorPage from './pages/CreatorPage.jsx'
 import PlaylistPage from './pages/PlaylistPage.jsx'
 import ActivityPage from './pages/ActivityPage.jsx'
 import AdminPage from './pages/AdminPage.jsx'
@@ -47,6 +49,8 @@ export default function App() {
         <Route path="/worldcup/:topic" element={<WorldcupPage />} />
         <Route path="/balance" element={<BalanceListPage />} />
         <Route path="/balance/:id" element={<BalancePage />} />
+        <Route path="/creators" element={<CreatorListPage />} />
+        <Route path="/creators/:name" element={<CreatorPage />} />
         <Route path="/playlist" element={<PlaylistPage />} />
         <Route path="/activity" element={<ActivityPage />} />
         <Route path="/admin" element={<AdminPage />} />
